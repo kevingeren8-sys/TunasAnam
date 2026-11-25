@@ -1,0 +1,83 @@
+@extends('layouts.app')
+
+@section('title', 'Penjualan')
+
+@section('content')
+  <x-page-header :title="auth()->user()->isAdmin() ? 'Penjualan' : 'Penjualan Saya'" />
+
+  <div class="card">
+    @if ($filteredCustomer)
+      <div class="card-header pb-0">
+        <span class="badge bg-label-primary">
+          Pembeli: {{ $filteredCustomer->name }}
+          <a href="{{ route('sales.index', request()->except('customer_id')) }}" class="ms-1" aria-label="Hapus filter pembeli">×</a>
+        </span>
+      </div>
+    @endif
+    <div class="card-header">
+      <form method="GET" class="row g-2">
+        <div class="col-sm-3">
+          <input type="search" name="q" value="{{ request('q') }}" class="form-control"
+            placeholder="No. struk atau nama pembeli…" aria-label="Cari penjualan" />
+          @if ($filteredCustomer)
+            <input type="hidden" name="customer_id" value="{{ $filteredCustomer->id }}" />
+          @endif
+        </div>
+        <div class="col-sm-3">
+          <input type="date" name="date" value="{{ request('date') }}" class="form-control" aria-label="Tanggal" />
+        </div>
+        <div class="col-sm-3">
+          <select name="status" class="form-select" aria-label="Status">
+            <option value="">Semua status</option>
+            @foreach ($statuses as $status)
+              <option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ $status->label() }}</option>
+            @endforeach
+          </select>
+        </div>
+        <div class="col-sm-3 d-flex gap-2">
+          <button type="submit" class="btn btn-label-primary">Filter</button>
+          <a href="{{ route('sales.index') }}" class="btn btn-label-secondary">Reset</a>
+        </div>
+      </form>
+    </div>
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>No. struk</th>
+            <th>Waktu</th>
+            <th>Pembeli</th>
+            @if (auth()->user()->isAdmin())
+              <th>Kasir</th>
+            @endif
+            <th class="text-end">Item</th>
+            <th class="text-end">Total</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @forelse ($sales as $sale)
+            <tr>
+              <td><a href="{{ route('sales.show', $sale) }}" class="fw-medium">{{ $sale->invoice_number }}</a></td>
+              <td class="text-nowrap">{{ $sale->created_at->format('d/m/Y H:i') }}</td>
+              <td>{{ $sale->customer?->name ?? 'Umum' }}</td>
+              @if (auth()->user()->isAdmin())
+                <td>{{ $sale->user->username }}</td>
+              @endif
+              <td class="text-end">{{ $sale->items_count }}</td>
+              <td class="text-end"><x-rupiah :amount="$sale->total" /></td>
+              <td><span class="badge bg-label-{{ $sale->status->badgeColor() }}">{{ $sale->status->label() }}</span></td>
+            </tr>
+          @empty
+            <tr>
+              <td colspan="7" class="text-center text-body-secondary py-6">Belum ada penjualan.</td>
+            </tr>
+          @endforelse
+        </tbody>
+      </table>
+    </div>
+    @if ($sales->hasPages())
+      <div class="card-footer">{{ $sales->links() }}</div>
+    @endif
+  </div>
+@endsection

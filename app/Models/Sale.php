@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\SaleStatus;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Sale extends Model
+{
+    protected $fillable = [
+        'invoice_number',
+        'user_id',
+        'customer_id',
+        'total',
+        'rounded',
+        'dpp',
+        'tax_amount',
+        'paid',
+        'change',
+        'status',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'total' => 'integer',
+            'rounded' => 'boolean',
+            'dpp' => 'integer',
+            'tax_amount' => 'integer',
+            'paid' => 'integer',
+            'change' => 'integer',
+            'status' => SaleStatus::class,
+            'voided_at' => 'datetime',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function voidedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'voided_by');
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(SaleItem::class);
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->status === SaleStatus::Voided;
+    }
+}

@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\TaxMode;
+use App\Models\Product;
+use App\Models\Purchase;
+use App\Models\User;
+use App\Support\Percent;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Records supplier invoices (barang masuk). Each line becomes a FIFO stock batch valued at its DPP
+ * per unit; input VAT (PPN masukan) is kept on the purchase and never added to the cost,
+ * because the shop is PKP and can credit it.
+ */
+class PurchaseService
+{
+    /**
+     * HET changes made by the last create() call: list of [product name, old HET, new HET].
+     *
+     * @var list<array{string, int, int}>
+     */
+    public array $updatedHets = [];
+
+    public function __construct(private StockService $stock) {}
+
+    /**
+     * @param  array{supplier_id: int, invoice_number: string, invoice_date: string, tax_invoice_number?: string|null,
+     *     tax_mode: string, tax_amount?: int|null, notes?: string|null,
+     *     items: list<array{product_id: int, quantity: int, unit_price?: int|null, het?: int|null, supplier_discount_bp?: int|null}>}  $data
+     *
+     * A line with a supplier discount gets its unit price from HET x (100% - discount). When a line's HET
+     * differs from the product's HET, the product HET is updated, so all stock (old batches too) sells at
+     * the new HET; each batch keeps its own cost.
+     */
+    public function create(array $data, User $user): Purchase
+    {
+        $this->updatedHets = [];
+
+        $mode = TaxMode::from($data['tax_mode']);
+        $amounts = self::calculate($data['items'], $mode, $data['tax_amount'] ?? null);
+
+        return DB::transaction(function () use ($data, $user, $mode, $amounts) {
+            $purchase = Purchase::create([
+                'supplier_id' => $data['supplier_id'],
+                'user_id' => $user->id,
+                'invoice_number' => $data['invoice_number'],
+                'invoice_date' => $data['invoice_date'],
+                'tax_invoice_number' => $data['tax_invoice_number'] ?? null,
+                'tax_mode' => $mode,
+                'subtotal' => $amounts['subtotal'],
+                'tax_amount' => $amounts['tax_amount'],
+                'total' => $amounts['total'],
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            $products = Product::whereIn('id', array_column($data['items'], 'product_id'))->get()->keyBy('id');
+
+            foreach ($amounts['lines'] as $line) {
+                $product = $products[$line['product_id']];
+                $item = $purchase->items()->create($line);
+                $item->setRelation('product', $product);
+
+                $this->stock->recordPurchase($item, $purchase, $user);
+
+                if ($line['het'] !== null && $line['het'] !== $product->het) {
+                    $this->updatedHets[] = [$product->name, $product->het, $line['het']];
+                    $product->forceFill(['het' => $line['het']])->save();
+                }
+            }
+
+            return $purchase;
+        });
+    }
+
+    /**
+     * Splits invoice lines into DPP (tax base) and PPN. All amounts are whole Rupiah.
+     *
+     * @param  list<array{product_id: int, quantity: int, unit_price?: int|null, het?: int|null, supplier_discount_bp?: int|null}>  $items
+     * @return array{lines: list<array{product_id: int, quantity: int, het: ?int, supplier_discount_bp: ?int, unit_price: int, unit_cost: int, subtotal: int}>,
+     *     subtotal: int, tax_amount: int, total: int}
+     */
+    public static function calculate(array $items, TaxMode $mode, ?int $taxOverride = null): array
+    {
+        $rate = (int) config('pos.ppn_rate');
+        $lines = [];
+        $gross = 0;
+
+        foreach ($items as $item) {
+            $quantity = (int) $item['quantity'];
+            $het = isset($item['het']) ? (int) $item['het'] : null;
+            $discount = isset($item['supplier_discount_bp']) ? (int) $item['supplier_discount_bp'] : null;
+            $unitPrice = $discount !== null && $het !== null
+                ? Percent::discount($het, $discount)
+                : (int) $item['unit_price'];
+            $lineGross = $quantity * $unitPrice;
+            $gross += $lineGross;
+
+            $dpp = $mode === TaxMode::Inclusive
+                ? self::roundDiv($lineGross * 100, 100 + $rate)
+                : $lineGross;
+
+            $lines[] = [
+                'product_id' => (int) $item['product_id'],
+                'quantity' => $quantity,
+                'het' => $het,
+                'supplier_discount_bp' => $discount,
+                'unit_price' => $unitPrice,
+                'unit_cost' => self::roundDiv($dpp, $quantity),
+                'subtotal' => $dpp,
+            ];
+        }
+
+        $subtotal = array_sum(array_column($lines, 'subtotal'));
+
+        $tax = match ($mode) {
+            TaxMode::Exclusive => self::roundDiv($subtotal * $rate, 100),
+            TaxMode::Inclusive => $gross - $subtotal,
+            TaxMode::None => 0,
+        };
+
+        if ($taxOverride !== null && $mode !== TaxMode::None) {
+            $tax = $taxOverride;
+        }
+
+        return [
+            'lines' => $lines,
+            'subtotal' => $subtotal,
+            'tax_amount' => $tax,
+            'total' => $subtotal + $tax,
+        ];
+    }
+
+    /** Integer division rounded half up, for non-negative numbers. */
+    private static function roundDiv(int $numerator, int $denominator): int
+    {
+        return intdiv(2 * $numerator + $denominator, 2 * $denominator);
+    }
+}

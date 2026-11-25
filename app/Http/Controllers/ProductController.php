@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreProductRequest;
+use App\Http\Requests\UpdateProductRequest;
+use App\Models\Product;
+use App\Services\ProductService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class ProductController extends Controller
+{
+    public function index(Request $request): View
+    {
+        return view('products.index', [
+            'products' => Product::search($request->query('q'))->orderBy('name')->paginate(20)->withQueryString(),
+            'search' => $request->query('q'),
+        ]);
+    }
+
+    public function create(): View
+    {
+        return view('products.create');
+    }
+
+    public function store(StoreProductRequest $request, ProductService $products): RedirectResponse
+    {
+        $product = $products->create($request->validated(), $request->user());
+
+        return redirect()->route('products.show', $product)->with('success', 'Produk berhasil ditambahkan.');
+    }
+
+    public function show(Product $product): View
+    {
+        return view('products.show', [
+            'product' => $product,
+            'lastPurchase' => $product->purchaseItems()->with('purchase.supplier')->latest('id')->first(),
+            'batches' => $product->stockBatches()
+                ->where('remaining', '>', 0)
+                ->with('purchaseItem.purchase.supplier')
+                ->orderBy('received_at')
+                ->orderBy('id')
+                ->get(),
+            'movements' => $product->stockMovements()->with(['user', 'sale', 'purchase'])->latest('id')->paginate(20),
+        ]);
+    }
+
+    public function edit(Product $product): View
+    {
+        return view('products.edit', ['product' => $product]);
+    }
+
+    public function update(UpdateProductRequest $request, Product $product): RedirectResponse
+    {
+        $product->update($request->validated());
+
+        return redirect()->route('products.show', $product)->with('success', 'Produk berhasil diperbarui.');
+    }
+}
