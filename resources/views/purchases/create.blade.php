@@ -67,7 +67,7 @@
               Isi <strong>HET + diskon supplier</strong> (boleh koma, mis. 32,5) dan harga beli dihitung otomatis,
               atau kosongkan diskon dan isi harga beli langsung. <strong>Modal/unit</strong> = harga beli tanpa PPN
               (dipakai untuk laba). HET yang berbeda dari data produk akan memperbarui HET produk, sehingga semua stok
-              dijual dengan HET baru.
+              dijual dengan HET baru. Barang yang belum ada di sistem: klik <strong>+ Produk baru</strong> (HET wajib diisi).
             </p>
             <button type="button" class="btn btn-label-primary" id="add-row">
               <i class="icon-base ti tabler-plus me-1"></i> Tambah baris
@@ -147,12 +147,36 @@
         }
       };
 
+      // The HET is required when the product has none yet (new product, or never received).
+      const requireHet = (row, required) => {
+        const het = row.querySelector('[data-het]');
+        het.required = required;
+        het.placeholder = required ? 'wajib' : '';
+      };
+
       // Picking a product fills in its current HET (still editable for a new pricelist).
       rows.addEventListener('combobox:select', event => {
-        const hetInput = event.target.closest('[data-row]').querySelector('[data-het]');
-        hetInput.value = event.detail.het ?? '';
+        const row = event.target.closest('[data-row]');
+        row.querySelector('[data-het]').value = event.detail.het ?? '';
+        requireHet(row, event.detail.het == null);
         recalc();
       });
+
+      // "+ Produk baru" swaps the product search for SKU + name fields, and back.
+      const setNew = (row, isNew) => {
+        row.querySelector('[data-new-flag]').value = isNew ? '1' : '0';
+        row.querySelector('[data-existing]').classList.toggle('d-none', isNew);
+        row.querySelector('[data-new]').classList.toggle('d-none', !isNew);
+        row.querySelectorAll('[data-new-input]').forEach(input => { input.required = isNew; if (!isNew) input.value = ''; });
+        if (isNew) {
+          row.querySelector('[data-combobox-value]').value = '';
+          row.querySelector('[data-combobox-input]').value = '';
+          row.querySelector('[data-het]').value = '';
+          row.querySelector('[data-new-input]').focus();
+        }
+        requireHet(row, isNew);
+        recalc();
+      };
       const rupiah = value => 'Rp ' + Math.round(value).toLocaleString('id-ID');
       const roundDiv = (a, b) => Math.floor((2 * a + b) / (2 * b));
 
@@ -185,6 +209,14 @@
       document.getElementById('add-row').addEventListener('click', () => {
         rows.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll('__INDEX__', nextIndex++));
         recalc();
+      });
+
+      rows.addEventListener('click', event => {
+        const toggle = event.target.closest('[data-new-toggle], [data-existing-toggle]');
+        if (toggle) setNew(toggle.closest('[data-row]'), toggle.hasAttribute('data-new-toggle'));
+      });
+      rows.querySelectorAll('[data-row]').forEach(row => {
+        if (row.querySelector('[data-new-flag]').value === '1') row.querySelectorAll('[data-new-input]').forEach(input => { input.required = true; });
       });
 
       rows.addEventListener('click', event => {

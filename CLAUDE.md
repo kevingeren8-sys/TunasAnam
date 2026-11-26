@@ -59,8 +59,8 @@ scope yet. **Do not build roadmap features unless I explicitly ask.**
 
 ## Built so far
 1. Auth (username) + roles, admin user management, `app:create-admin`
-2. Products: SKU (text), name, **HET** (pricelist) and **general discount** (0/25/30/35%);
-   optional initial stock with a required unit cost
+2. Products: SKU (text), name, **HET** (pricelist, set by the first Barang Masuk) and **general discount**
+   (0/25/30/35%). Created with SKU + name only: no HET, stock or cost
 3. Suppliers and **Barang Masuk** (purchase invoices) with PPN masukan; replaces the old restock
 4. FIFO stock batches; stock adjustment (admin) with required reason
 5. Customers with a default discount (40/42/45%) and remembered prices per product
@@ -91,6 +91,13 @@ scope yet. **Do not build roadmap features unless I explicitly ask.**
   (`App\Support\Percent`, 3250 = 32,5%).
 - A purchase line whose HET differs from the product's HET **updates the product HET**, so all stock
   (old batches too) sells at the new HET while each batch keeps its own cost.
+- **New products**: "Tambah produk" takes only SKU + name (`products.het` is nullable). Stock and cost only
+  come in through Barang Masuk (one batch per supplier invoice, so each supplier's price is its own cost).
+  A Barang Masuk row can also create a product ("+ Produk baru": SKU + name, case-insensitive unique), inside
+  the same transaction. The HET is required on the invoice line for a new product or a product without a HET.
+  A product without a HET is not shown at the till and cannot be added to the cart or checked out; a positive
+  stock adjustment needs at least one earlier batch (it is valued at the latest batch cost). Once set, the HET
+  cannot be cleared on the edit form.
 - **Price guard** (`PriceGuard`): when a line's DPP is below the FIFO cost of the units sold, a cashier
   cannot check out ("Harga ... perlu persetujuan admin") and an admin sees a neutral "Cek harga" flag but
   may proceed. UI text must never mention cost (modal), because customers can see the screen.
@@ -109,8 +116,8 @@ scope yet. **Do not build roadmap features unless I explicitly ask.**
     `<x-discount-select>`; cashiers may type a discount too, PriceGuard still applies.
   - "Bulatkan" rounds unit prices **up** to the next multiple of `config('pos.rounding')` (Rp 1.000).
   - Preset choices: general 0/25/30/35%, customer 40/42/45% (`config('pos.discounts')`, in basis points).
-  - Product create/edit forms hold only SKU, name and HET. The selling (general) discount is set
-    separately on the product page ("Harga jual umum"); new products sell at HET until then.
+  - The product create form holds only SKU and name; the edit form SKU, name and HET. The selling (general)
+    discount is set separately on the product page ("Harga jual umum"); products sell at HET until then.
   - After checkout the final unit price per product is saved in `customer_prices` for that customer.
 - **Checkout** runs in one DB transaction: lock products, recompute prices, check stock and payment,
   create sale + sale_items (snapshot of SKU, name, HET, discount, price source, unit price), take FIFO
@@ -128,16 +135,9 @@ scope yet. **Do not build roadmap features unless I explicitly ask.**
   lookup endpoints are the only JSON routes allowed; they are not a public API.
 - Sales history is searched by typing an invoice number or customer name (`?q=`).
 
-## Excel import/export rules (not built yet)
-- Use .xlsx via a package. Propose `maatwebsite/excel` and wait for my approval before installing.
-- Provide a downloadable template (headers only) and an export of current products.
-- Product import is keyed by `sku` (unique, text). New sku: create the product; initial stock requires
-  a unit cost. Existing sku: never overwrite stock; report the row as skipped.
-- Restock by Excel must go through Barang Masuk (supplier, invoice, qty, unit price, PPN mode),
-  not a plain qty delta. Ask me for the exact columns before building it.
-- Validate every row before saving. Show errors with row numbers. Import is all-or-nothing inside one
-  DB transaction. Import logic lives in Services, not controllers.
-- Tests: valid file, file with one bad row (nothing saved), duplicate sku, cashier gets 403.
+## Excel import/export
+- Cancelled on purpose (built once, then removed at my request). Products, stock and costs are entered one
+  by one through the forms, mainly Barang Masuk. Do not add Excel import/export again unless I ask.
 
 ## Conventions
 - snake_case, plural table names; always use foreign keys.
@@ -165,7 +165,7 @@ scope yet. **Do not build roadmap features unless I explicitly ask.**
 - Do not refactor unrelated code while working on a task.
 
 ## Roadmap (reference only, not yet in scope)
-1. Excel import/export (see rules above)
+1. Selling-price rules per product type (genuine, oli, ban, ...) — skipped for now on purpose
 2. Piutang (receivables): credit sales per customer, `payments` for partial payments, outstanding
    balance and aging report. Admin only, unless I decide cashiers may sell on credit.
 3. Editing or cancelling a Barang Masuk invoice

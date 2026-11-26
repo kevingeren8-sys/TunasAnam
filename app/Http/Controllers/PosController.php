@@ -22,7 +22,8 @@ class PosController extends Controller
         $customer = $cart->customer();
         $lines = $cart->lines();
 
-        $products = Product::search($request->query('q'))->orderBy('name')->paginate(12)->withQueryString();
+        // Products without a HET have no selling price yet, so they are not offered at the till.
+        $products = Product::search($request->query('q'))->whereNotNull('het')->orderBy('name')->paginate(12)->withQueryString();
         $lastPrices = $cart->lastPrices($customer, $products->getCollection()->modelKeys());
         $gridPrices = $products->getCollection()->mapWithKeys(fn (Product $product) => [
             $product->id => $pricing->quote($product, $customer, $lastPrices->get($product->id), rounded: $cart->isRounded()),

@@ -8,6 +8,7 @@ use App\Models\Purchase;
 use App\Models\User;
 use App\Support\Percent;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Records supplier invoices (barang masuk). Each line becomes a FIFO stock batch valued at its DPP
@@ -23,25 +24,48 @@ class PurchaseService
      */
     public array $updatedHets = [];
 
-    public function __construct(private StockService $stock) {}
+    /**
+     * Names of the products created by the last create() call (lines with "+ Produk baru").
+     *
+     * @var list<string>
+     */
+    public array $createdProducts = [];
+
+    public function __construct(private StockService $stock, private ProductService $products) {}
 
     /**
      * @param  array{supplier_id: int, invoice_number: string, invoice_date: string, tax_invoice_number?: string|null,
      *     tax_mode: string, tax_amount?: int|null, notes?: string|null,
-     *     items: list<array{product_id: int, quantity: int, unit_price?: int|null, het?: int|null, supplier_discount_bp?: int|null}>}  $data
+     *     items: list<array{product_id: ?int, new_product?: array{sku: string, name: string}|null, quantity: int,
+     *     unit_price?: int|null, het?: int|null, supplier_discount_bp?: int|null}>}  $data
      *
-     * A line with a supplier discount gets its unit price from HET x (100% - discount). When a line's HET
-     * differs from the product's HET, the product HET is updated, so all stock (old batches too) sells at
-     * the new HET; each batch keeps its own cost.
+     * A line with new_product creates that product (SKU + name) in the same transaction, so a failed
+     * invoice creates nothing. A line with a supplier discount gets its unit price from HET x (100% - discount).
+     * When a line's HET differs from the product's HET, the product HET is updated, so all stock (old batches
+     * too) sells at the new HET; each batch keeps its own cost. A product without a HET gets it here.
+     *
+     * @throws ValidationException when a product without a HET has no HET on its line
      */
     public function create(array $data, User $user): Purchase
     {
         $this->updatedHets = [];
+        $this->createdProducts = [];
 
         $mode = TaxMode::from($data['tax_mode']);
-        $amounts = self::calculate($data['items'], $mode, $data['tax_amount'] ?? null);
 
-        return DB::transaction(function () use ($data, $user, $mode, $amounts) {
+        return DB::transaction(function () use ($data, $user, $mode) {
+            $data['items'] = array_map(function (array $item) {
+                if (! empty($item['new_product'])) {
+                    $product = $this->products->create($item['new_product']);
+                    $this->createdProducts[] = $product->name;
+                    $item['product_id'] = $product->id;
+                }
+
+                return $item;
+            }, $data['items']);
+
+            $amounts = self::calculate($data['items'], $mode, $data['tax_amount'] ?? null);
+
             $purchase = Purchase::create([
                 'supplier_id' => $data['supplier_id'],
                 'user_id' => $user->id,
@@ -64,8 +88,14 @@ class PurchaseService
 
                 $this->stock->recordPurchase($item, $purchase, $user);
 
+                if ($line['het'] === null && $product->het === null) {
+                    throw ValidationException::withMessages(['items' => "HET {$product->name} wajib diisi karena produk ini belum punya HET."]);
+                }
+
                 if ($line['het'] !== null && $line['het'] !== $product->het) {
-                    $this->updatedHets[] = [$product->name, $product->het, $line['het']];
+                    if ($product->het !== null) {
+                        $this->updatedHets[] = [$product->name, $product->het, $line['het']];
+                    }
                     $product->forceFill(['het' => $line['het']])->save();
                 }
             }

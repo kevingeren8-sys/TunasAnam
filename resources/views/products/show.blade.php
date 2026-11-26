@@ -20,7 +20,12 @@
       <div class="card h-100">
         <div class="card-body">
           <p class="mb-1 text-body-secondary">HET / pricelist</p>
-          <h4 class="mb-4"><x-rupiah :amount="$product->het" /></h4>
+          @if ($product->het === null)
+            <h4 class="mb-1"><span class="badge bg-label-warning">Belum diisi</span></h4>
+            <p class="small text-body-secondary mb-4">Terisi dari Barang Masuk pertama. Sebelum itu produk belum bisa dijual.</p>
+          @else
+            <h4 class="mb-4"><x-rupiah :amount="$product->het" /></h4>
+          @endif
           <p class="mb-1 text-body-secondary">Stok saat ini</p>
           <h4 class="mb-0">{{ $product->stock }}</h4>
         </div>
@@ -64,7 +69,13 @@
             <x-discount-select name="general_discount_bp" label="Diskon dari HET" :options="config('pos.discounts.general')"
               :value="$product->general_discount_bp" />
             <div class="d-flex justify-content-between align-items-center">
-              <span>Harga umum: <x-rupiah :amount="$product->generalPrice()" class="fw-medium" /></span>
+              <span>Harga umum:
+                @if ($product->het === null)
+                  <span class="text-body-secondary">-</span>
+                @else
+                  <x-rupiah :amount="$product->generalPrice()" class="fw-medium" />
+                @endif
+              </span>
               <button type="submit" class="btn btn-sm btn-primary">Simpan</button>
             </div>
           </form>

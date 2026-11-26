@@ -26,7 +26,7 @@ class SearchController extends Controller
             ->map(fn (Product $product) => [
                 'id' => $product->id,
                 'label' => $product->sku.' · '.$product->name,
-                'detail' => 'HET '.number_format($product->het, 0, ',', '.').' · stok '.$product->stock,
+                'detail' => ($product->het === null ? 'HET belum diisi' : 'HET '.number_format($product->het, 0, ',', '.')).' · stok '.$product->stock,
                 'het' => $product->het,
             ]);
 

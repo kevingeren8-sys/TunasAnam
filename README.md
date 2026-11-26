@@ -8,13 +8,14 @@ dijalankan di server sendiri (komputer toko atau server lokal).
 - **Login dengan username** dan dua peran:
   - **Admin**: mengelola semuanya.
   - **Kasir**: hanya menjalankan transaksi.
-- **Produk**: SKU (teks, boleh diawali 0), nama, **HET** (harga pricelist), dan harga jual umum yang
-  diatur terpisah.
+- **Produk**: dibuat cukup dengan SKU (teks, boleh diawali 0) dan nama. **HET** (harga pricelist), stok
+  dan modal terisi lewat Barang Masuk. Harga jual umum diatur terpisah.
 - **Supplier & Barang Masuk**:
   - Satu faktur supplier diinput sebagai satu transaksi.
   - Harga beli bisa diisi langsung atau sebagai **HET − diskon supplier** (boleh koma, misalnya 32,5%).
   - Mode PPN per faktur: belum termasuk, sudah termasuk, atau tanpa PPN.
   - HET baru di faktur otomatis memperbarui HET produk.
+  - Barang yang belum ada di sistem bisa langsung dibuat dari baris faktur (**+ Produk baru**).
 - **Stok FIFO**:
   - Setiap barang masuk menjadi satu batch dengan modalnya sendiri.
   - Penjualan mengambil batch tertua, dan HPP tercatat per item.

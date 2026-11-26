@@ -1,9 +1,32 @@
-{{-- One invoice line. $index may be the literal "__INDEX__" for the JS template. --}}
-@php($productId = $row['product_id'] ?? null)
+{{-- One invoice line: an existing product, or a new one ("+ Produk baru"). $index may be "__INDEX__" for the JS template. --}}
+@php
+  $productId = $row['product_id'] ?? null;
+  $isNew = in_array($row['new'] ?? false, [true, 1, '1'], true);
+  $needsHet = $isNew || in_array($productId, $productsWithoutHet ?? []);
+@endphp
 <tr data-row>
-  <td style="min-width: 18rem">
-    <x-combobox name="items[{{ $index }}][product_id]" :url="route('search.products')" :value="$productId"
-      :text="$productId ? ($productLabels[$productId] ?? '') : ''" placeholder="Ketik SKU atau nama barang…" />
+  <td style="min-width: 20rem">
+    <input type="hidden" name="items[{{ $index }}][new]" value="{{ $isNew ? 1 : 0 }}" data-new-flag />
+    <div data-existing @class(['d-none' => $isNew])>
+      <x-combobox name="items[{{ $index }}][product_id]" :url="route('search.products')" :value="$isNew ? null : $productId"
+        :text="! $isNew && $productId ? ($productLabels[$productId] ?? '') : ''" placeholder="Ketik SKU atau nama barang…" />
+      <button type="button" class="btn btn-link btn-sm px-0" data-new-toggle>+ Produk baru</button>
+    </div>
+    <div data-new @class(['d-none' => ! $isNew])>
+      <div class="d-flex gap-2">
+        <input type="text" name="items[{{ $index }}][new_sku]" value="{{ $row['new_sku'] ?? '' }}" placeholder="SKU"
+          class="form-control @error('items.'.$index.'.new_sku') is-invalid @enderror" style="max-width: 9rem" aria-label="SKU produk baru" data-new-input />
+        <input type="text" name="items[{{ $index }}][new_name]" value="{{ $row['new_name'] ?? '' }}" placeholder="Nama produk baru"
+          class="form-control @error('items.'.$index.'.new_name') is-invalid @enderror" aria-label="Nama produk baru" data-new-input />
+      </div>
+      @error('items.'.$index.'.new_sku')
+        <div class="invalid-feedback d-block">{{ $message }}</div>
+      @enderror
+      @error('items.'.$index.'.new_name')
+        <div class="invalid-feedback d-block">{{ $message }}</div>
+      @enderror
+      <button type="button" class="btn btn-link btn-sm px-0" data-existing-toggle>Pilih produk yang sudah ada</button>
+    </div>
   </td>
   <td>
     <input type="number" min="1" name="items[{{ $index }}][quantity]" value="{{ $row['quantity'] ?? '' }}"
@@ -11,7 +34,8 @@
   </td>
   <td>
     <input type="text" inputmode="numeric" name="items[{{ $index }}][het]" value="{{ $row['het'] ?? '' }}"
-      class="form-control" style="min-width: 7.5rem" data-het aria-label="HET" />
+      class="form-control @error('items.'.$index.'.het') is-invalid @enderror" style="min-width: 7.5rem" data-het aria-label="HET"
+      @if ($needsHet) required placeholder="wajib" @endif />
   </td>
   <td>
     <div class="input-group" style="min-width: 6.5rem">

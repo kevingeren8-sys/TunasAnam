@@ -31,10 +31,10 @@ class Product extends Model
         ];
     }
 
-    /** Selling price for walk-in buyers: HET minus the product's general discount. */
-    public function generalPrice(): int
+    /** Selling price for walk-in buyers: HET minus the product's general discount. Null until the HET is known. */
+    public function generalPrice(): ?int
     {
-        return Percent::discount($this->het, $this->general_discount_bp);
+        return $this->het === null ? null : Percent::discount($this->het, $this->general_discount_bp);
     }
 
     public function stockMovements(): HasMany

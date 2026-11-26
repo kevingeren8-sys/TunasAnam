@@ -24,13 +24,6 @@ use LogicException;
  */
 class StockService
 {
-    public function recordInitial(Product $product, int $quantity, int $unitCost, User $user): StockMovement
-    {
-        $this->ensurePositive($quantity);
-
-        return $this->receive($product, $quantity, $unitCost, $user, StockMovementType::Initial, StockBatchSource::Initial);
-    }
-
     public function recordPurchase(PurchaseItem $item, Purchase $purchase, User $user): StockMovement
     {
         $this->ensurePositive($item->quantity);

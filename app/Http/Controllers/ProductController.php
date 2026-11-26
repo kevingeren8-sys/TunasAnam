@@ -27,9 +27,10 @@ class ProductController extends Controller
 
     public function store(StoreProductRequest $request, ProductService $products): RedirectResponse
     {
-        $product = $products->create($request->validated(), $request->user());
+        $product = $products->create($request->validated());
 
-        return redirect()->route('products.show', $product)->with('success', 'Produk berhasil ditambahkan.');
+        return redirect()->route('products.show', $product)
+            ->with('success', 'Produk berhasil ditambahkan. Stok, modal dan HET-nya diisi lewat Barang Masuk.');
     }
 
     public function show(Product $product): View

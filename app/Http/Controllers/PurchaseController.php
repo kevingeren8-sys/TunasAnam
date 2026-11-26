@@ -45,6 +45,7 @@ class PurchaseController extends Controller
             'supplierLabel' => Supplier::find($request->old('supplier_id'))?->name ?? '',
             'productLabels' => Product::whereIn('id', $productIds)->get(['id', 'sku', 'name'])
                 ->mapWithKeys(fn (Product $p) => [$p->id => $p->sku.' · '.$p->name]),
+            'productsWithoutHet' => Product::whereIn('id', $productIds)->whereNull('het')->pluck('id')->all(),
             'preselectedProduct' => Product::find($request->integer('product_id')),
             'taxModes' => TaxMode::cases(),
             'ppnRate' => (int) config('pos.ppn_rate'),
@@ -56,6 +57,9 @@ class PurchaseController extends Controller
         $purchase = $purchases->create($request->purchaseData(), $request->user());
 
         $message = 'Barang masuk berhasil disimpan, stok bertambah.';
+        if ($purchases->createdProducts !== []) {
+            $message .= ' Produk baru: '.implode(', ', $purchases->createdProducts).'.';
+        }
         foreach ($purchases->updatedHets as [$name, $old, $new]) {
             $message .= " HET {$name} diperbarui dari ".Rupiah::format($old).' ke '.Rupiah::format($new).'.';
         }

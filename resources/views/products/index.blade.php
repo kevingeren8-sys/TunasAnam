@@ -38,9 +38,13 @@
             <tr>
               <td><code>{{ $product->sku }}</code></td>
               <td class="fw-medium text-heading">{{ $product->name }}</td>
-              <td class="text-end text-body-secondary"><x-rupiah :amount="$product->het" /></td>
-              <td class="text-end">{{ \App\Support\Percent::format($product->general_discount_bp) }}</td>
-              <td class="text-end fw-medium"><x-rupiah :amount="$product->generalPrice()" /></td>
+              @if ($product->het === null)
+                <td class="text-end" colspan="3"><span class="badge bg-label-warning">HET belum diisi</span></td>
+              @else
+                <td class="text-end text-body-secondary"><x-rupiah :amount="$product->het" /></td>
+                <td class="text-end">{{ \App\Support\Percent::format($product->general_discount_bp) }}</td>
+                <td class="text-end fw-medium"><x-rupiah :amount="$product->generalPrice()" /></td>
+              @endif
               <td class="text-end">
                 <span class="badge {{ $product->stock > 0 ? 'bg-label-success' : 'bg-label-danger' }}">{{ $product->stock }}</span>
               </td>

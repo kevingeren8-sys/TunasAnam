@@ -55,6 +55,10 @@ class SaleService
             $lines = $products->map(function (Product $product) use ($items, $customer, $lastPrices, $rounded, $cashier) {
                 $item = $items[$product->id];
 
+                if ($product->het === null) {
+                    throw ValidationException::withMessages(['cart' => "{$product->name} belum punya HET, jadi belum bisa dijual."]);
+                }
+
                 if ($product->stock < $item['quantity']) {
                     throw ValidationException::withMessages([
                         'cart' => InsufficientStockException::for($product, $item['quantity'])->getMessage(),

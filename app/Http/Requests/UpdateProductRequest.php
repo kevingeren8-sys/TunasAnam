@@ -21,7 +21,8 @@ class UpdateProductRequest extends FormRequest
         return [
             'sku' => ['required', 'string', 'max:50', Rule::unique('products', 'sku')->ignore($this->route('product'))],
             'name' => ['required', 'string', 'max:150'],
-            'het' => ['required', 'integer', 'min:0', 'max:1000000000000'],
+            // Once a product has a HET it cannot be cleared again (it is needed to sell).
+            'het' => [$this->route('product')->het === null ? 'nullable' : 'required', 'integer', 'min:1', 'max:1000000000000'],
         ];
     }
 }

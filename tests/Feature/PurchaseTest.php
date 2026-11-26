@@ -7,8 +7,10 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\PurchaseService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class PurchaseTest extends TestCase
@@ -189,6 +191,83 @@ class PurchaseTest extends TestCase
         ])->assertSessionHasErrors(['items.0.het', 'items.1.unit_price', 'items.2.supplier_discount']);
 
         $this->assertDatabaseCount('purchases', 0);
+    }
+
+    public function test_new_product_row_creates_the_product_with_het_and_stock(): void
+    {
+        $this->postPurchase([
+            'tax_mode' => 'inclusive',
+            'items' => [
+                ['new' => '1', 'new_sku' => ' 00777 ', 'new_name' => 'Evalube 4T Runner 0.8', 'quantity' => 24, 'het' => '76.000', 'supplier_discount' => '32,5'],
+                ['product_id' => $this->kampas->id, 'quantity' => 2, 'unit_price' => '12.000'],
+            ],
+        ])->assertSessionHasNoErrors()->assertSessionHas('success', fn ($message) => str_contains($message, 'Produk baru: Evalube 4T Runner 0.8'));
+
+        $product = Product::where('sku', '00777')->sole();
+        $this->assertSame('Evalube 4T Runner 0.8', $product->name);
+        $this->assertSame(76000, $product->het);
+        $this->assertSame(24, $product->stock);
+        $this->assertSame(0, $product->general_discount_bp);
+
+        $item = $product->purchaseItems()->sole();
+        $this->assertSame(51300, $item->unit_price); // 76.000 - 32,5%
+        $this->assertSame(46216, $item->unit_cost); // DPP per unit (PPN split out)
+    }
+
+    public function test_new_product_row_needs_sku_name_and_het_and_a_free_sku(): void
+    {
+        $this->kampas->update(['sku' => 'KMP-1']);
+
+        $this->postPurchase(['items' => [
+            ['new' => '1', 'new_sku' => '', 'new_name' => 'Tanpa SKU', 'quantity' => 1, 'unit_price' => '1.000'],
+            ['new' => '1', 'new_sku' => 'kmp-1', 'new_name' => 'Kampas lagi', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
+            ['new' => '1', 'new_sku' => 'N-1', 'new_name' => 'Baru', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
+            ['new' => '1', 'new_sku' => 'n-1', 'new_name' => 'Baru dobel', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
+            ['new' => '1', 'new_sku' => 'N-5', 'new_name' => '', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
+        ]])->assertSessionHasErrors([
+            'items.0.new_sku', 'items.0.het', 'items.1.new_sku', 'items.2.new_sku', 'items.3.new_sku', 'items.4.new_name',
+        ]);
+
+        $this->assertDatabaseCount('purchases', 0);
+        $this->assertDatabaseCount('products', 2);
+    }
+
+    public function test_product_without_het_needs_het_on_its_first_invoice(): void
+    {
+        $this->kampas->update(['het' => null]);
+
+        $this->postPurchase()->assertSessionHasErrors(['items.0.het']);
+        $this->assertDatabaseCount('purchases', 0);
+
+        $this->postPurchase(['items' => [['product_id' => $this->kampas->id, 'quantity' => 4, 'het' => '20.000', 'unit_price' => '12.000']]])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn ($message) => ! str_contains($message, 'diperbarui'));
+
+        $this->assertSame(20000, $this->kampas->refresh()->het);
+        $this->assertSame(4, $this->kampas->stock);
+    }
+
+    public function test_failed_invoice_creates_no_new_product(): void
+    {
+        $this->kampas->update(['het' => null]);
+
+        $this->expectException(ValidationException::class);
+
+        try {
+            app(PurchaseService::class)->create([
+                'supplier_id' => $this->supplier->id,
+                'invoice_number' => 'X-1',
+                'invoice_date' => now()->toDateString(),
+                'tax_mode' => 'none',
+                'items' => [
+                    ['product_id' => null, 'new_product' => ['sku' => 'NEW-9', 'name' => 'Baru'], 'quantity' => 1, 'het' => 5000, 'unit_price' => 3000],
+                    ['product_id' => $this->kampas->id, 'quantity' => 1, 'unit_price' => 3000],
+                ],
+            ], $this->admin);
+        } finally {
+            $this->assertDatabaseMissing('products', ['sku' => 'NEW-9']);
+            $this->assertDatabaseCount('purchases', 0);
+        }
     }
 
     public function test_purchase_pages_render(): void

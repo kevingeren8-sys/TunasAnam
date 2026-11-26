@@ -3,10 +3,12 @@
 namespace App\Http\Requests;
 
 use App\Enums\TaxMode;
+use App\Models\Product;
 use App\Support\Percent;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StorePurchaseRequest extends FormRequest
 {
@@ -15,11 +17,16 @@ class StorePurchaseRequest extends FormRequest
         $digits = fn ($value) => is_string($value) && $value !== '' ? preg_replace('/[^\d]/', '', $value) : $value;
         $blankToNull = fn ($value) => is_string($value) && trim($value) === '' ? null : $value;
 
-        // Rows left completely empty in the form are ignored.
+        // Rows left completely empty in the form are ignored. A row is either an existing product
+        // (product_id) or a new one (new = 1 with new_sku + new_name).
         $items = collect($this->input('items', []))
-            ->filter(fn ($row) => is_array($row) && filled($row['product_id'] ?? null))
+            ->filter(fn ($row) => is_array($row) && (($row['new'] ?? '0') === '1'
+                ? filled($row['new_sku'] ?? null) || filled($row['new_name'] ?? null)
+                : filled($row['product_id'] ?? null)))
             ->map(fn (array $row) => [
                 ...$row,
+                'new' => ($row['new'] ?? '0') === '1',
+                'new_sku' => is_string($row['new_sku'] ?? null) ? trim($row['new_sku']) : null,
                 'het' => $blankToNull($digits($row['het'] ?? null)),
                 'supplier_discount' => $blankToNull(is_string($row['supplier_discount'] ?? null) ? trim($row['supplier_discount']) : null),
                 'unit_price' => $blankToNull($digits($row['unit_price'] ?? null)),
@@ -48,9 +55,19 @@ class StorePurchaseRequest extends FormRequest
             'tax_amount' => ['nullable', 'integer', 'min:0', 'max:1000000000000'],
             'notes' => ['nullable', 'string', 'max:255'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
-            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.new' => ['boolean'],
+            'items.*.product_id' => ['exclude_if:items.*.new,true', 'required', 'integer', 'exists:products,id'],
+            'items.*.new_sku' => [
+                'exclude_unless:items.*.new,true', 'bail', 'required', 'string', 'max:50', 'distinct:ignore_case',
+                function (string $attribute, mixed $value, Closure $fail) {
+                    if (Product::whereRaw('LOWER(sku) = ?', [mb_strtolower($value)])->exists()) {
+                        $fail('Baris '.((int) explode('.', $attribute)[1] + 1).': SKU '.$value.' sudah ada. Pilih produknya lewat "Pilih produk yang sudah ada".');
+                    }
+                },
+            ],
+            'items.*.new_name' => ['exclude_unless:items.*.new,true', 'required', 'string', 'max:150'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
-            'items.*.het' => ['nullable', 'required_with:items.*.supplier_discount', 'integer', 'min:1', 'max:1000000000000'],
+            'items.*.het' => ['nullable', 'required_with:items.*.supplier_discount', 'required_if:items.*.new,true', 'integer', 'min:1', 'max:1000000000000'],
             'items.*.supplier_discount' => [
                 'bail', 'nullable', 'string', 'regex:'.Percent::PATTERN,
                 function (string $attribute, mixed $value, Closure $fail) {
@@ -63,6 +80,23 @@ class StorePurchaseRequest extends FormRequest
         ];
     }
 
+    /** A product that has no HET yet gets it from this invoice, so the HET is required on its line. */
+    public function after(): array
+    {
+        return [function (Validator $validator) {
+            $items = $this->input('items', []);
+            $withoutHet = Product::whereIn('id', collect($items)->where('new', false)->pluck('product_id')->filter()->all())
+                ->whereNull('het')
+                ->pluck('name', 'id');
+
+            foreach ($items as $index => $row) {
+                if (! $row['new'] && isset($withoutHet[$row['product_id'] ?? null]) && blank($row['het'])) {
+                    $validator->errors()->add("items.{$index}.het", 'HET baris '.($index + 1).' wajib diisi: '.$withoutHet[$row['product_id']].' belum punya HET.');
+                }
+            }
+        }];
+    }
+
     /**
      * Validated data in the shape PurchaseService expects (discounts as basis points).
      *
@@ -73,7 +107,8 @@ class StorePurchaseRequest extends FormRequest
         $data = $this->validated();
 
         $data['items'] = array_map(fn (array $row) => [
-            'product_id' => (int) $row['product_id'],
+            'product_id' => $row['new'] ? null : (int) $row['product_id'],
+            'new_product' => $row['new'] ? ['sku' => $row['new_sku'], 'name' => trim($row['new_name'])] : null,
             'quantity' => (int) $row['quantity'],
             'het' => isset($row['het']) ? (int) $row['het'] : null,
             'supplier_discount_bp' => isset($row['supplier_discount']) ? Percent::toBasisPoints($row['supplier_discount']) : null,
@@ -88,6 +123,11 @@ class StorePurchaseRequest extends FormRequest
         return [
             'items.required' => 'Isi minimal satu barang.',
             'invoice_number.unique' => 'No. faktur ini sudah pernah diinput untuk supplier tersebut.',
+            'items.*.product_id.required' => 'Baris :position: pilih barang, atau klik "+ Produk baru".',
+            'items.*.new_sku.required' => 'Baris :position: SKU produk baru wajib diisi.',
+            'items.*.new_sku.distinct' => 'Baris :position: SKU produk baru dobel di faktur ini.',
+            'items.*.new_name.required' => 'Baris :position: nama produk baru wajib diisi.',
+            'items.*.het.required_if' => 'HET baris :position wajib diisi untuk produk baru.',
             'items.*.quantity.required' => 'Qty baris :position wajib diisi.',
             'items.*.quantity.min' => 'Qty baris :position minimal 1.',
             'items.*.het.required_with' => 'HET baris :position wajib diisi jika memakai diskon supplier.',
