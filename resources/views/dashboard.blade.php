@@ -15,7 +15,7 @@
 @endphp
 
 @section('content')
-  <x-page-header title="Dashboard" subtitle="Omzet dan laba kotor dari penjualan selesai (void tidak dihitung)" />
+  <x-page-header title="Dashboard" subtitle="Penjualan selesai (void tidak dihitung). Laba kotor = omzet tanpa PPN − modal." />
 
   <div class="row g-6 mb-6">
     @foreach ($labels as $key => $label)
@@ -25,8 +25,20 @@
           <div class="card-body">
             <p class="text-body-secondary mb-1">{{ $label }}</p>
             <h4 class="mb-0">{{ Rupiah::format($p->omzet) }}</h4>
-            <small class="text-body-secondary">omzet · {{ $p->transactions }} transaksi</small>
+            <small class="text-body-secondary">omzet termasuk PPN · {{ $p->transactions }} transaksi</small>
             <hr class="my-4" />
+            <div class="d-flex justify-content-between align-items-baseline">
+              <span class="text-body-secondary">Omzet tanpa PPN (DPP)</span>
+              <span class="text-heading">{{ Rupiah::format($p->dpp) }}</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-baseline">
+              <span class="text-body-secondary">PPN keluaran</span>
+              <span class="text-heading">{{ Rupiah::format($p->tax) }}</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-baseline mb-2">
+              <span class="text-body-secondary">Modal (HPP)</span>
+              <span class="text-heading">{{ Rupiah::format($p->hpp) }}</span>
+            </div>
             <div class="d-flex justify-content-between align-items-baseline">
               <span class="text-body-secondary">Laba kotor</span>
               <span class="fw-medium {{ $p->profit < 0 ? 'text-danger' : 'text-heading' }}">{{ Rupiah::format($p->profit) }}</span>

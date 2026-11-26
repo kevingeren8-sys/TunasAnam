@@ -113,6 +113,7 @@ class DashboardTest extends TestCase
         $this->actingAs($this->admin)->get('/dashboard')
             ->assertOk()
             ->assertSee('Rp 111.000')
+            ->assertSeeInOrder(['omzet termasuk PPN', 'Omzet tanpa PPN (DPP)', 'Rp 100.000', 'PPN keluaran', 'Rp 11.000', 'Modal (HPP)', 'Rp 60.000', 'Laba kotor', 'Rp 40.000'])
             ->assertSee('PPN lebih bayar')
             ->assertSee('Grafik omzet dan laba kotor harian', false);
 

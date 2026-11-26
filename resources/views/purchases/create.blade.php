@@ -83,7 +83,7 @@
       <div class="col-lg-5 col-xl-4 ms-auto">
         <div class="card">
           <div class="card-body">
-            <x-select name="tax_mode" label="PPN pada faktur" :value="'exclusive'"
+            <x-select name="tax_mode" label="PPN pada faktur" :value="'inclusive'"
               :options="collect($taxModes)->mapWithKeys(fn ($mode) => [$mode->value => $mode->label()])" />
 
             <dl class="row mb-2">

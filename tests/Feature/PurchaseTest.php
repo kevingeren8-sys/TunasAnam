@@ -277,7 +277,8 @@ class PurchaseTest extends TestCase
 
         $this->actingAs($this->admin)->get('/purchases')->assertOk()->assertSee('INV-001');
         $this->get("/purchases/{$purchase->id}")->assertOk()->assertSee('Kampas Rem');
-        $this->get('/purchases/create')->assertOk();
+        // Most supplier prices already include PPN, so that is the default (the admin can still change it).
+        $this->get('/purchases/create')->assertOk()->assertSee('<option value="inclusive" selected>', false);
         $this->get("/products/{$this->kampas->id}")->assertOk()->assertSee('INV-001');
     }
 }
