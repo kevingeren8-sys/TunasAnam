@@ -67,8 +67,10 @@ scope yet. **Do not build roadmap features unless I explicitly ask.**
 6. Till: buyer (Umum or customer), per-line discount dropdown, admin manual price,
    "Bulatkan" rounding, checkout, receipt
 7. Sales history (cashier: own; admin: all; filter by customer/date/status), void (admin)
-8. Admin dashboard: omzet, laba kotor and margin for today/week/month/year, daily chart,
-   PPN keluaran vs masukan; PPN masukan report per month
+8. Admin dashboard: per period (today/week/month/year) omzet incl. PPN, DPP, PPN keluaran, HPP, laba kotor
+   and margin; daily chart; PPN keluaran vs masukan; PPN masukan report per month; "Omzet per asal barang"
+   (`SalesReportService::bySource`) splits a month's sales by the PPN mode of the Barang Masuk invoice the
+   sold FIFO batches came from (with PPN / without PPN / other), allocated so groups sum exactly to the totals
 
 ## Domain rules
 - **Money** is an integer in whole Rupiah. Never use float for money (use `intdiv`-based rounding).
@@ -126,6 +128,9 @@ scope yet. **Do not build roadmap features unless I explicitly ask.**
   (PPN keluaran) internally. **The receipt never shows tax.**
 - **Profit** (laba kotor) = sales DPP - HPP (FIFO cost). Omzet = what customers paid. Voided sales are
   excluded from all reports.
+- The shop is PKP: **every sale carries PPN keluaran**, whatever supplier the goods came from. The split by
+  purchase source is analysis only; never add a way to leave sales out of PPN/tax figures.
+- Barang Masuk defaults to "sudah termasuk PPN" (most supplier prices include PPN); the admin can change it.
 - A completed sale is never edited or deleted. Use `void` (admin only), which creates reversing stock
   movements.
 

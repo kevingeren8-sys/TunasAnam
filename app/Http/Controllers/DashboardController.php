@@ -27,6 +27,7 @@ class DashboardController extends Controller
             'daily' => $reports->daily($month),
             'monthSummary' => $reports->summary($month, $month->endOfMonth()),
             'vat' => $reports->vat($month),
+            'bySource' => $reports->bySource($month, $month->endOfMonth()),
             'previousMonth' => $month->subMonth(),
             'nextMonth' => $month->addMonth()->isAfter($now) ? null : $month->addMonth(),
         ]);

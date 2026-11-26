@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\SaleStatus;
+use App\Enums\TaxMode;
 use App\Models\Purchase;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -115,6 +116,101 @@ class SalesReportService
     }
 
     /** @return Builder<Sale> */
+    /** Where sold goods came from, by the PPN mode of their Barang Masuk invoice. */
+    public const SOURCES = [
+        'ppn' => 'Faktur dengan PPN (supplier PKP)',
+        'non_ppn' => 'Faktur tanpa PPN (supplier non-PKP)',
+        'other' => 'Lainnya (stok awal / penyesuaian)',
+    ];
+
+    /**
+     * Omzet, DPP, PPN keluaran, HPP and profit split by where the sold units came from, using the FIFO
+     * batches each sale item took (sale_item_batches -> stock batch -> purchase invoice tax mode).
+     * A sale item drawn from batches of different sources is split by units. Amounts are allocated so
+     * the groups add up exactly to summary(). This is an analysis view only: every sale still carries
+     * PPN keluaran, whatever the source.
+     *
+     * @return Collection<string, object{label: string, omzet: int, dpp: int, tax: int, hpp: int, profit: int, margin: ?float}>
+     */
+    public function bySource(CarbonInterface $from, CarbonInterface $to): Collection
+    {
+        $rows = DB::table('sale_items as si')
+            ->join('sales as s', 's.id', '=', 'si.sale_id')
+            ->leftJoin('sale_item_batches as sib', 'sib.sale_item_id', '=', 'si.id')
+            ->leftJoin('stock_batches as b', 'b.id', '=', 'sib.stock_batch_id')
+            ->leftJoin('purchase_items as pi', 'pi.id', '=', 'b.purchase_item_id')
+            ->leftJoin('purchases as p', 'p.id', '=', 'pi.purchase_id')
+            ->where('s.status', SaleStatus::Completed->value)
+            ->whereBetween('s.created_at', [$from, $to])
+            ->orderBy('s.id')->orderBy('si.id')->orderBy('sib.id')
+            ->get(['s.id as sale_id', 's.total as sale_total', 's.dpp as sale_dpp', 'si.id as item_id', 'si.subtotal',
+                'si.quantity as item_quantity', 'si.cost_total', 'sib.quantity as batch_quantity', 'sib.unit_cost', 'p.tax_mode']);
+
+        $totals = collect(self::SOURCES)->map(fn (string $label) => ['label' => $label, 'omzet' => 0, 'dpp' => 0, 'hpp' => 0]);
+
+        foreach ($rows->groupBy('sale_id') as $saleRows) {
+            $sale = $saleRows->first();
+            $parts = [];
+
+            foreach ($saleRows->groupBy('item_id') as $itemRows) {
+                $item = $itemRows->first();
+                $left = (int) $item->subtotal;
+
+                foreach ($itemRows->values() as $index => $row) {
+                    $isLast = $index === $itemRows->count() - 1;
+                    $units = $row->batch_quantity === null ? (int) $item->item_quantity : (int) $row->batch_quantity;
+                    $omzet = $isLast ? $left : self::share((int) $item->subtotal, $units, (int) $item->item_quantity);
+                    $left -= $omzet;
+
+                    $parts[] = [
+                        'source' => self::source($row->tax_mode),
+                        'omzet' => $omzet,
+                        'hpp' => $row->batch_quantity === null ? (int) $item->cost_total : $units * (int) $row->unit_cost,
+                    ];
+                }
+            }
+
+            // The sale's DPP is split over its parts by omzet; the last part takes the rounding remainder.
+            $dppLeft = (int) $sale->sale_dpp;
+            foreach ($parts as $index => $part) {
+                $dpp = $index === count($parts) - 1 ? $dppLeft : self::share((int) $sale->sale_dpp, $part['omzet'], (int) $sale->sale_total);
+                $dppLeft -= $dpp;
+
+                $group = $totals[$part['source']];
+                $group['omzet'] += $part['omzet'];
+                $group['dpp'] += $dpp;
+                $group['hpp'] += $part['hpp'];
+                $totals[$part['source']] = $group;
+            }
+        }
+
+        return $totals->map(function (array $group) {
+            $profit = $group['dpp'] - $group['hpp'];
+
+            return (object) [
+                ...$group,
+                'tax' => $group['omzet'] - $group['dpp'],
+                'profit' => $profit,
+                'margin' => $group['dpp'] > 0 ? round($profit / $group['dpp'] * 100, 1) : null,
+            ];
+        });
+    }
+
+    private static function source(?string $taxMode): string
+    {
+        return match ($taxMode) {
+            TaxMode::Exclusive->value, TaxMode::Inclusive->value => 'ppn',
+            TaxMode::None->value => 'non_ppn',
+            default => 'other',
+        };
+    }
+
+    /** amount x part / whole, rounded half up (whole Rupiah). */
+    private static function share(int $amount, int $part, int $whole): int
+    {
+        return $whole === 0 ? 0 : intdiv(2 * $amount * $part + $whole, 2 * $whole);
+    }
+
     private function completedBetween(CarbonInterface $from, CarbonInterface $to): Builder
     {
         return Sale::query()

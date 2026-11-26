@@ -20,32 +20,34 @@
   <div class="row g-6 mb-6">
     @foreach ($labels as $key => $label)
       @php($p = $periods[$key])
-      <div class="col-sm-6 col-xl-3">
+      <div class="col-md-6 col-xxl-3">
         <div class="card h-100">
           <div class="card-body">
-            <p class="text-body-secondary mb-1">{{ $label }}</p>
-            <h4 class="mb-0">{{ Rupiah::format($p->omzet) }}</h4>
-            <small class="text-body-secondary">omzet termasuk PPN · {{ $p->transactions }} transaksi</small>
-            <hr class="my-4" />
-            <div class="d-flex justify-content-between align-items-baseline">
-              <span class="text-body-secondary">Omzet tanpa PPN (DPP)</span>
-              <span class="text-heading">{{ Rupiah::format($p->dpp) }}</span>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="text-body-secondary">{{ $label }}</span>
+              <span class="badge bg-label-secondary">{{ $p->transactions }} transaksi</span>
             </div>
-            <div class="d-flex justify-content-between align-items-baseline">
-              <span class="text-body-secondary">PPN keluaran</span>
-              <span class="text-heading">{{ Rupiah::format($p->tax) }}</span>
-            </div>
-            <div class="d-flex justify-content-between align-items-baseline mb-2">
-              <span class="text-body-secondary">Modal (HPP)</span>
-              <span class="text-heading">{{ Rupiah::format($p->hpp) }}</span>
-            </div>
-            <div class="d-flex justify-content-between align-items-baseline">
-              <span class="text-body-secondary">Laba kotor</span>
-              <span class="fw-medium {{ $p->profit < 0 ? 'text-danger' : 'text-heading' }}">{{ Rupiah::format($p->profit) }}</span>
-            </div>
-            <div class="d-flex justify-content-between align-items-baseline">
-              <span class="text-body-secondary">Margin</span>
-              <span class="text-heading">{{ $p->margin !== null ? number_format($p->margin, 1, ',', '.').'%' : '-' }}</span>
+            <h4 class="mb-0 text-nowrap">{{ Rupiah::format($p->omzet) }}</h4>
+            <small class="text-body-secondary">omzet termasuk PPN</small>
+
+            <dl class="dashboard-figures small mt-4 mb-0">
+              <dt>Omzet tanpa PPN (DPP)</dt>
+              <dd>{{ Rupiah::format($p->dpp) }}</dd>
+              <dt>PPN keluaran</dt>
+              <dd>{{ Rupiah::format($p->tax) }}</dd>
+              <dt>Modal (HPP)</dt>
+              <dd>{{ Rupiah::format($p->hpp) }}</dd>
+            </dl>
+
+            <hr class="my-3" />
+            <div class="d-flex justify-content-between align-items-center gap-2">
+              <div>
+                <div class="text-body-secondary small">Laba kotor</div>
+                <div class="h5 mb-0 text-nowrap {{ $p->profit < 0 ? 'text-danger' : 'text-heading' }}">{{ Rupiah::format($p->profit) }}</div>
+              </div>
+              @if ($p->margin !== null)
+                <span class="badge {{ $p->profit < 0 ? 'bg-label-danger' : 'bg-label-success' }}">margin {{ number_format($p->margin, 1, ',', '.') }}%</span>
+              @endif
             </div>
           </div>
         </div>
@@ -115,9 +117,9 @@
         <div class="card-body">
           <dl class="row mb-0">
             <dt class="col-7 fw-normal text-body-secondary">PPN keluaran (penjualan)</dt>
-            <dd class="col-5 text-end">{{ Rupiah::format($vat->output) }}</dd>
+            <dd class="col-5 text-end text-nowrap">{{ Rupiah::format($vat->output) }}</dd>
             <dt class="col-7 fw-normal text-body-secondary">PPN masukan (barang masuk)</dt>
-            <dd class="col-5 text-end">{{ Rupiah::format($vat->input) }}</dd>
+            <dd class="col-5 text-end text-nowrap">{{ Rupiah::format($vat->input) }}</dd>
           </dl>
           <hr />
           <div class="d-flex justify-content-between align-items-baseline">
@@ -134,4 +136,80 @@
       </div>
     </div>
   </div>
+
+  <div class="card mt-6">
+    <div class="card-header">
+      <h5 class="mb-1">Omzet per asal barang · {{ $monthLabel }}</h5>
+      <p class="mb-0 text-body-secondary small">
+        Dipisah menurut faktur Barang Masuk dari barang yang terjual (FIFO). Hanya untuk analisis:
+        PPN keluaran tetap dihitung dari semua penjualan.
+      </p>
+    </div>
+    @if ($monthSummary->transactions === 0)
+      <div class="card-body pt-0">
+        <p class="text-body-secondary mb-0">Belum ada penjualan di bulan ini.</p>
+      </div>
+    @else
+      <div class="table-responsive">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Asal barang</th>
+              <th class="text-end">Omzet (termasuk PPN)</th>
+              <th class="text-end">Tanpa PPN (DPP)</th>
+              <th class="text-end">PPN keluaran</th>
+              <th class="text-end">Modal (HPP)</th>
+              <th class="text-end">Laba kotor</th>
+              <th class="text-end">Margin</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach ($bySource as $key => $group)
+              @continue($key === 'other' && $group->omzet === 0 && $group->hpp === 0)
+              <tr>
+                <td class="text-heading">{{ $group->label }}</td>
+                <td class="text-end text-nowrap">{{ Rupiah::format($group->omzet) }}</td>
+                <td class="text-end text-nowrap">{{ Rupiah::format($group->dpp) }}</td>
+                <td class="text-end text-nowrap">{{ Rupiah::format($group->tax) }}</td>
+                <td class="text-end text-nowrap">{{ Rupiah::format($group->hpp) }}</td>
+                <td class="text-end text-nowrap fw-medium {{ $group->profit < 0 ? 'text-danger' : 'text-heading' }}">{{ Rupiah::format($group->profit) }}</td>
+                <td class="text-end text-nowrap">{{ $group->margin !== null ? number_format($group->margin, 1, ',', '.').'%' : '-' }}</td>
+              </tr>
+            @endforeach
+          </tbody>
+          <tfoot>
+            <tr class="fw-medium">
+              <td>Total</td>
+              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->omzet) }}</td>
+              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->dpp) }}</td>
+              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->tax) }}</td>
+              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->hpp) }}</td>
+              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->profit) }}</td>
+              <td class="text-end text-nowrap">{{ $monthSummary->margin !== null ? number_format($monthSummary->margin, 1, ',', '.').'%' : '-' }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    @endif
+  </div>
 @endsection
+
+@push('styles')
+  <style>
+    .dashboard-figures {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.35rem 1rem;
+    }
+    .dashboard-figures dt {
+      font-weight: 400;
+      color: var(--bs-secondary-color);
+    }
+    .dashboard-figures dd {
+      margin: 0;
+      text-align: end;
+      white-space: nowrap;
+      color: var(--bs-heading-color);
+    }
+  </style>
+@endpush
