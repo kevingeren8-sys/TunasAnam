@@ -10,15 +10,20 @@
       ['header' => 'Transaksi'],
       ['route' => 'pos.index', 'active' => 'pos.*', 'icon' => 'tabler-shopping-cart', 'label' => 'Kasir'],
       ['route' => 'sales.index', 'active' => 'sales.*', 'icon' => 'tabler-receipt', 'label' => auth()->user()->isAdmin() ? 'Penjualan' : 'Penjualan Saya'],
+      ['route' => 'receivables.index', 'active' => 'receivables.*', 'icon' => 'tabler-file-dollar', 'label' => 'Piutang'],
       ['header' => 'Barang'],
       ['route' => 'products.index', 'active' => 'products.*', 'icon' => 'tabler-package', 'label' => 'Produk'],
   ];
 
   if (auth()->user()->isAdmin()) {
+      $items[] = ['route' => 'categories.index', 'active' => 'categories.*', 'icon' => 'tabler-category', 'label' => 'Kategori'];
+      $items[] = ['route' => 'stock.low', 'active' => 'stock.*', 'icon' => 'tabler-alert-triangle', 'label' => 'Stok menipis'];
+      $items[] = ['route' => 'reports.products', 'active' => 'reports.products', 'icon' => 'tabler-chart-arrows-vertical', 'label' => 'Analisis barang'];
       $items[] = ['header' => 'Penjualan'];
       $items[] = ['route' => 'customers.index', 'active' => 'customers.*', 'icon' => 'tabler-address-book', 'label' => 'Customer'];
       $items[] = ['header' => 'Pembelian'];
       $items[] = ['route' => 'purchases.index', 'active' => 'purchases.*', 'icon' => 'tabler-truck-delivery', 'label' => 'Barang Masuk'];
+      $items[] = ['route' => 'payables.index', 'active' => 'payables.*', 'icon' => 'tabler-cash-banknote', 'label' => 'Utang Supplier'];
       $items[] = ['route' => 'suppliers.index', 'active' => 'suppliers.*', 'icon' => 'tabler-building-store', 'label' => 'Supplier'];
       $items[] = ['route' => 'reports.input-vat', 'active' => 'reports.input-vat', 'icon' => 'tabler-receipt-tax', 'label' => 'PPN Masukan'];
       $items[] = ['header' => 'Admin'];

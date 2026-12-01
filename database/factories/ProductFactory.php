@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\StockBatchSource;
+use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -18,7 +19,14 @@ class ProductFactory extends Factory
             'name' => fake()->words(2, true),
             'het' => fake()->numberBetween(10, 200) * 500,
             'general_discount_bp' => 0,
+            'category_id' => fn () => Category::where('name', 'Aftermarket')->value('id'),
         ];
+    }
+
+    /** Puts the product in the category with this name (created by the categories migration). */
+    public function inCategory(string $name): static
+    {
+        return $this->state(fn () => ['category_id' => Category::where('name', $name)->value('id')]);
     }
 
     /**

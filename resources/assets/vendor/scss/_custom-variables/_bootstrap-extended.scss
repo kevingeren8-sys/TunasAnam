@@ -5,3 +5,42 @@
 
 // $font-size-root: 14px !default;
 // $success: #00ff00 !default;
+
+// ===================================================================================================================
+// Tunas Anam theme: deep purple + mint accent, rounded cards, soft shadows (rounded "app" style)
+// ===================================================================================================================
+$primary: #534ab7;
+$body-bg: #f6f5fb;
+
+$font-family-sans-serif:
+  "Plus Jakarta Sans",
+  -apple-system,
+  blinkmacsystemfont,
+  "Segoe UI",
+  "Oxygen",
+  "Ubuntu",
+  "Cantarell",
+  "Fira Sans",
+  "Droid Sans",
+  "Helvetica Neue",
+  sans-serif;
+
+$border-radius: .75rem;
+$border-radius-sm: .5rem;
+$border-radius-lg: 1rem;
+$border-radius-xl: 1.25rem;
+$border-radius-xxl: 1.5rem;
+
+$card-border-radius: 1.25rem;
+$card-inner-border-radius: 1.25rem;
+$card-spacer-y: 1.375rem;
+$card-spacer-x: 1.375rem;
+
+$box-shadow: 0 .25rem 1.25rem 0 rgba(#2c2b4a, .07);
+$box-shadow-xs: 0 .0625rem .375rem 0 rgba(#2c2b4a, .05);
+$box-shadow-sm: 0 .125rem .75rem 0 rgba(#2c2b4a, .06);
+$box-shadow-lg: 0 .5rem 1.75rem 0 rgba(#2c2b4a, .1);
+
+$badge-border-radius: 50rem;
+$list-group-border-radius: 1rem;
+$modal-content-border-radius: 1.25rem;

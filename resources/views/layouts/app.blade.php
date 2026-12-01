@@ -33,6 +33,8 @@
       </div>
     </div>
 
+    @include('partials.bottom-nav')
+
     <div class="layout-overlay layout-menu-toggle"></div>
     <div class="drag-target"></div>
   </div>

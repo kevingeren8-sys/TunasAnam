@@ -7,6 +7,11 @@
   </div>
 
   <div class="navbar-nav-right d-flex align-items-center justify-content-end w-100" id="navbar-collapse">
+    <div class="navbar-greeting">
+      <small class="d-block">Halo,</small>
+      <strong>{{ auth()->user()->username }}</strong>
+      <small>· {{ auth()->user()->role->label() }}</small>
+    </div>
     <ul class="navbar-nav flex-row align-items-center ms-auto">
       <li class="nav-item navbar-dropdown dropdown-user dropdown">
         <a class="nav-link dropdown-toggle hide-arrow p-0" href="javascript:void(0);" data-bs-toggle="dropdown">

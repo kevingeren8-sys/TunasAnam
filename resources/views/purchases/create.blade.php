@@ -101,6 +101,26 @@
               <span class="h5 mb-0 text-primary" id="sum-total">-</span>
             </div>
 
+            @php($credit = old('payment_type') === 'credit')
+            <div class="mb-4">
+              <span class="form-label d-block">Pembayaran ke supplier</span>
+              <div class="d-flex gap-6" role="radiogroup" aria-label="Pembayaran ke supplier">
+                <div class="form-check mb-0">
+                  <input type="radio" class="form-check-input" name="payment_type" value="paid" id="payment-paid" @checked(! $credit) />
+                  <label class="form-check-label" for="payment-paid">Lunas</label>
+                </div>
+                <div class="form-check mb-0">
+                  <input type="radio" class="form-check-input" name="payment_type" value="credit" id="payment-credit" @checked($credit) />
+                  <label class="form-check-label" for="payment-credit">Tempo</label>
+                </div>
+              </div>
+            </div>
+            <div id="credit-fields" @class(['d-none' => ! $credit])>
+              <x-input name="paid_now" label="Dibayar sekarang (Rp)" inputmode="numeric" placeholder="0"
+                help="Boleh 0. Sisanya dicatat sebagai utang ke supplier." />
+              <x-input name="due_date" label="Jatuh tempo" type="date" />
+            </div>
+
             <x-input name="notes" label="Catatan (opsional)" />
 
             <button type="submit" class="btn btn-primary w-100">Simpan barang masuk</button>
@@ -178,6 +198,29 @@
         recalc();
       };
       const rupiah = value => 'Rp ' + Math.round(value).toLocaleString('id-ID');
+
+      // A new product in a category with a suggested markup (aftermarket: the shop's own pricelist, about
+      // purchase price x 2) gets a "Saran" button that fills the HET, rounded up to Rp 1.000.
+      const suggestHet = (row, unit) => {
+        const button = row.querySelector('[data-suggest-het]');
+        const isNew = row.querySelector('[data-new-flag]').value === '1';
+        const option = row.querySelector('[data-new-category]').selectedOptions[0];
+        const markup = Number(option?.dataset.markup || 0);
+        const het = row.querySelector('[data-het]');
+        const show = isNew && markup > 0 && unit > 0 && !row.querySelector('[data-discount]').value;
+        button.classList.toggle('d-none', !show);
+        if (!show) return;
+        const suggestion = Math.ceil(unit * (100 + markup) / 100 / 1000) * 1000;
+        button.dataset.value = suggestion;
+        button.textContent = 'Saran ' + rupiah(suggestion) + ' (+' + markup + '%)';
+        if (digits(het.value) === suggestion) button.classList.add('d-none');
+      };
+      rows.addEventListener('click', event => {
+        const button = event.target.closest('[data-suggest-het]');
+        if (!button) return;
+        button.closest('[data-row]').querySelector('[data-het]').value = button.dataset.value;
+        recalc();
+      });
       const roundDiv = (a, b) => Math.floor((2 * a + b) / (2 * b));
 
       const recalc = () => {
@@ -191,6 +234,7 @@
           const unit = digits(row.querySelector('[data-price]').value);
           const line = digits(row.querySelector('[data-qty]').value) * unit;
           const unitCost = mode === 'inclusive' ? roundDiv(unit * 100, 100 + rate) : unit;
+          suggestHet(row, unit);
           row.querySelector('[data-unit-cost]').textContent = unit ? rupiah(unitCost) : '-';
           row.querySelector('[data-line-total]').textContent = line ? rupiah(line) : '-';
           gross += line;
@@ -225,6 +269,18 @@
         if (rows.querySelectorAll('[data-row]').length > 1) button.closest('[data-row]').remove();
         recalc();
       });
+
+      // Tempo: show "paid now" and the due date (typed by the admin, as on the supplier's invoice).
+      const creditFields = document.getElementById('credit-fields');
+      const dueDate = form.querySelector('[name="due_date"]');
+      const syncPayment = () => {
+        const credit = form.querySelector('[name="payment_type"]:checked').value === 'credit';
+        creditFields.classList.toggle('d-none', !credit);
+        dueDate.required = credit;
+      };
+
+      form.querySelectorAll('[name="payment_type"]').forEach(input => input.addEventListener('change', syncPayment));
+      syncPayment();
 
       form.addEventListener('input', recalc);
       form.addEventListener('change', recalc);

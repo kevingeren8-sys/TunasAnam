@@ -11,8 +11,14 @@
     <div class="col-lg-6 col-xl-7">
       <div class="card h-100">
         <div class="card-header">
-          <form method="GET" class="d-flex gap-2" role="search">
-            <input type="search" name="q" value="{{ $search }}" class="form-control" placeholder="Cari nama atau SKU…" autofocus />
+          <form method="GET" class="d-flex flex-wrap gap-2" role="search">
+            <input type="search" name="q" value="{{ $search }}" class="form-control flex-grow-1 w-auto" placeholder="Cari nama atau SKU…" autofocus />
+            <select name="category_id" class="form-select w-auto" aria-label="Kategori" onchange="this.form.requestSubmit()">
+              <option value="">Semua kategori</option>
+              @foreach ($categories as $category)
+                <option value="{{ $category->id }}" @selected(request()->integer('category_id') === $category->id)>{{ $category->name }}</option>
+              @endforeach
+            </select>
             <button class="btn btn-label-primary" type="submit">Cari</button>
           </form>
         </div>
@@ -21,20 +27,20 @@
             @forelse ($products as $product)
               @php($quote = $gridPrices[$product->id])
               <div class="col-sm-6 col-xxl-4">
-                <div class="border rounded p-3 h-100 d-flex flex-column">
+                <div class="product-tile h-100 d-flex flex-column">
                   <span class="fw-medium text-heading">{{ $product->name }}</span>
-                  <small class="text-body-secondary mb-2">{{ $product->sku }} · stok {{ $product->stock }}</small>
+                  <small class="text-body-secondary mb-2">{{ $product->sku }} · {{ $product->category->name }} · stok {{ $product->stock }}</small>
                   <div class="d-flex justify-content-between align-items-end mt-auto gap-2">
                     <div>
                       @if ($quote->unitPrice !== $quote->het)
                         <small class="d-block text-body-secondary text-decoration-line-through"><x-rupiah :amount="$quote->het" /></small>
                       @endif
-                      <x-rupiah :amount="$quote->unitPrice" class="fw-medium" />
+                      <x-rupiah :amount="$quote->unitPrice" class="fw-bold text-primary" />
                     </div>
                     <form method="POST" action="{{ route('pos.cart.add') }}">
                       @csrf
                       <input type="hidden" name="product_id" value="{{ $product->id }}" />
-                      <button type="submit" class="btn btn-sm btn-primary" @disabled($product->stock < 1)
+                      <button type="submit" class="btn btn-accent btn-round" @disabled($product->stock < 1)
                         aria-label="Tambah {{ $product->name }}">
                         <i class="icon-base ti tabler-plus"></i>
                       </button>
@@ -74,7 +80,7 @@
               :text="$customer?->name ?? ''" placeholder="Umum — ketik nama customer…" autosubmit />
           </form>
           <small class="text-body-secondary">
-            {{ $customer ? 'Diskon default '.\App\Support\Percent::format($customer->default_discount_bp).' dari HET' : 'Harga umum: HET − diskon umum produk' }}
+            {{ $customer ? 'Diskon: '.$customer->discountSummary() : 'Harga umum. Oli dan aki: harga nett.' }}
           </small>
         </div>
       </div>
@@ -104,19 +110,45 @@
                   <div>
                     <div class="fw-medium text-heading">{{ $line->product->name }}</div>
                     <small class="text-body-secondary">
-                      HET <x-rupiah :amount="$line->quote->het" />
-                      @if ($line->quote->discountBp !== null)
-                        − {{ \App\Support\Percent::format($line->quote->discountBp) }}
+                      @if ($line->product->category->isNet())
+                        Nett <x-rupiah :amount="$line->quote->het" />
+                      @else
+                        HET <x-rupiah :amount="$line->quote->het" />
+                        @if ($line->quote->cut !== null)
+                          − <x-rupiah :amount="$line->quote->cut" />
+                        @elseif ($line->quote->discountBp)
+                          − {{ \App\Support\Percent::format($line->quote->discountBp) }}
+                        @endif
                       @endif
                       · {{ $line->quote->source->label() }}
                     </small>
                     <div><small><x-rupiah :amount="$line->quote->unitPrice" /> × {{ $line->quantity }}</small></div>
+                    @if ($line->previous_price !== null)
+                      @php($change = $line->quote->unitPrice <=> $line->previous_price)
+                      <small @class(['d-block', 'text-body-secondary' => $change === 0, 'text-danger' => $change > 0, 'text-success' => $change < 0])>
+                        Sebelumnya <x-rupiah :amount="$line->previous_price" />
+                        @if ($line->previous_at)
+                          ({{ $line->previous_at->format('d/m/y') }})
+                        @endif
+                        @if ($change > 0)
+                          <i class="icon-base ti tabler-arrow-up icon-14px"></i> naik
+                        @elseif ($change < 0)
+                          <i class="icon-base ti tabler-arrow-down icon-14px"></i> turun
+                        @endif
+                      </small>
+                    @endif
+                    @if ($isAdmin && $line->purchase_price !== null)
+                      @php($margin = $line->quote->unitPrice - $line->purchase_price)
+                      <small @class(['d-block', 'text-body-secondary' => $margin >= 0, 'text-danger' => $margin < 0])>
+                        Modal <x-rupiah :amount="$line->purchase_price" />/unit · selisih <x-rupiah :amount="$margin" />/unit
+                      </small>
+                    @endif
                     @if ($line->quantity > $line->product->stock)
                       <small class="d-block text-danger">Stok hanya {{ $line->product->stock }}</small>
                     @endif
                     @if ($line->needs_approval)
                       @if ($isAdmin)
-                        <span class="badge bg-label-warning mt-1">Cek harga</span>
+                        <span class="badge bg-label-danger mt-1">Cek harga</span>
                       @else
                         <small class="d-block text-danger">Harga perlu persetujuan admin</small>
                       @endif
@@ -131,14 +163,16 @@
                   <input type="number" name="quantity" value="{{ $line->quantity }}" min="0"
                     class="form-control form-control-sm" style="width: 4.5rem" aria-label="Jumlah"
                     onchange="this.form.requestSubmit()" />
-                  <x-discount-select name="discount" :options="$discountOptions" :value="$line->discount"
-                    automatic small autosubmit />
                   @if ($isAdmin)
+                    @if ($line->discount_options !== [])
+                      <x-discount-select name="discount" :options="$line->discount_options" :value="$line->discount"
+                        automatic small autosubmit />
+                    @endif
                     <input type="text" inputmode="numeric" name="price" value="{{ $line->manual_price }}"
-                      class="form-control form-control-sm" style="width: 7.5rem" placeholder="Harga manual"
-                      aria-label="Harga manual" onchange="this.form.requestSubmit()" />
+                      class="form-control form-control-sm" style="width: 7.5rem" placeholder="Harga khusus"
+                      aria-label="Harga khusus" onchange="this.form.requestSubmit()" />
                   @endif
-                  <button type="submit" class="btn btn-sm btn-label-secondary">Ubah</button>
+                  <button type="submit" class="btn btn-sm btn-label-primary">Ubah</button>
                 </form>
                 <form method="POST" action="{{ route('pos.cart.remove', $line->product) }}" class="mt-1">
                   @csrf
@@ -156,7 +190,7 @@
               @csrf
               @method('PATCH')
               <input type="hidden" name="rounded" value="{{ $rounded ? 0 : 1 }}" />
-              <button type="submit" class="btn btn-sm {{ $rounded ? 'btn-warning' : 'btn-label-warning' }}">
+              <button type="submit" @class(['chip', 'active' => $rounded])>
                 <i class="icon-base ti tabler-arrow-big-up-lines me-1"></i>
                 {{ $rounded ? 'Batalkan pembulatan' : 'Bulatkan ke Rp '.number_format(config('pos.rounding'), 0, ',', '.') }}
               </button>
@@ -165,9 +199,10 @@
               @endif
             </form>
 
-            <div class="d-flex justify-content-between align-items-center mb-4">
-              <span class="h5 mb-0">Total</span>
-              <x-rupiah :amount="$total" class="h4 mb-0 text-primary" />
+            <div class="card-hero rounded-4 p-4 mb-4">
+              <div class="hero-label small">Total · {{ $lines->count() }} barang</div>
+              <x-rupiah :amount="$total" class="h3 mb-0 hero-figure" />
+              <div class="hero-rule mt-3"></div>
             </div>
 
             <form method="POST" action="{{ route('pos.checkout') }}" id="checkout-form" data-total="{{ $total }}">
@@ -178,9 +213,16 @@
                   class="form-control @error('paid') is-invalid @enderror" placeholder="{{ $total }}" />
                 <button type="button" class="btn btn-label-secondary" id="exact-amount">Uang pas</button>
               </div>
-              <p class="mb-4 text-body-secondary">Kembalian: <span id="change-preview" class="fw-medium text-heading">-</span></p>
+              <p class="mb-4 text-body-secondary"><span id="change-label">Kembalian</span>: <span id="change-preview" class="fw-medium text-heading">-</span></p>
+              @if ($customer)
+                <div class="form-check mb-4">
+                  <input class="form-check-input" type="checkbox" name="credit" value="1" id="credit" @checked(old('credit')) />
+                  <label class="form-check-label" for="credit">Bayar sebagian / tempo</label>
+                  <div class="form-text">Sisa yang belum dibayar jadi piutang {{ $customer->name }}.</div>
+                </div>
+              @endif
               @php($blocked = ! $isAdmin && $lines->contains('needs_approval', true))
-              <button type="submit" class="btn btn-primary w-100" @disabled($blocked)>
+              <button type="submit" class="btn btn-accent btn-lg w-100" @disabled($blocked)>
                 <i class="icon-base ti tabler-check me-1"></i> Bayar
               </button>
               @if ($blocked)
@@ -192,6 +234,19 @@
       </div>
     </div>
   </div>
+
+  @if ($lines->isNotEmpty())
+    {{-- Phones: the total stays in view above the bottom navigation; "Bayar" jumps to the payment form. --}}
+    <div class="tf-sticky-total d-xl-none mt-6">
+      <div class="card-hero rounded-4 px-4 py-3 d-flex justify-content-between align-items-center shadow-lg">
+        <div>
+          <div class="hero-label small">{{ $lines->count() }} barang di keranjang</div>
+          <x-rupiah :amount="$total" class="h5 mb-0 hero-figure" />
+        </div>
+        <a href="#checkout-form" class="btn btn-accent" onclick="setTimeout(() => document.getElementById('paid')?.focus(), 300)">Bayar</a>
+      </div>
+    </div>
+  @endif
 @endsection
 
 @push('scripts')
@@ -205,12 +260,21 @@
       const preview = document.getElementById('change-preview');
       const rupiah = value => 'Rp ' + value.toLocaleString('id-ID');
 
+      const credit = document.getElementById('credit');
+      const label = document.getElementById('change-label');
+
       const update = () => {
         const amount = Number(paid.value.replace(/\D/g, ''));
-        preview.textContent = paid.value === '' ? '-' : amount >= total ? rupiah(amount - total) : 'Uang kurang';
+        const onCredit = credit?.checked && amount < total;
+        paid.required = !credit?.checked;
+        label.textContent = onCredit ? 'Sisa jadi piutang' : 'Kembalian';
+        preview.textContent = onCredit
+          ? rupiah(total - amount)
+          : paid.value === '' ? '-' : amount >= total ? rupiah(amount - total) : 'Uang kurang';
       };
 
       paid.addEventListener('input', update);
+      credit?.addEventListener('change', update);
       document.getElementById('exact-amount').addEventListener('click', () => {
         paid.value = total;
         update();

@@ -10,7 +10,7 @@ class SellingPriceController extends Controller
 {
     public function update(UpdateSellingPriceRequest $request, Product $product): RedirectResponse
     {
-        $product->update(['general_discount_bp' => (int) $request->validated('general_discount_bp')]);
+        $product->update($request->priceData());
 
         return redirect()->route('products.show', $product)->with('success', 'Harga jual umum diperbarui.');
     }

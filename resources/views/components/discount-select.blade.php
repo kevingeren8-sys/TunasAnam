@@ -4,6 +4,7 @@
     'value' => null,
     'label' => null,
     'automatic' => false,
+    'emptyLabel' => 'Otomatis',
     'small' => false,
     'autosubmit' => false,
 ])
@@ -29,7 +30,7 @@
     <select id="{{ $name }}" name="{{ $name }}" class="form-select {{ $size }} @error($name) is-invalid @enderror"
       aria-label="{{ $label ?? 'Diskon' }}" style="min-width: 8.5rem">
       @if ($automatic)
-        <option value="" @selected($current === null || $current === '')>Otomatis</option>
+        <option value="" @selected($current === null || $current === '')>{{ $emptyLabel }}</option>
       @endif
       @foreach ($options as $option)
         <option value="{{ $option }}" @selected(! $isCustom && $current !== null && $current !== '' && (int) $current === $option)>

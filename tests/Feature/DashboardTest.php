@@ -59,7 +59,7 @@ class DashboardTest extends TestCase
     public function test_periods_sum_omzet_and_profit_and_skip_voided_sales(): void
     {
         $this->sellOn('2026-11-25 09:00:00');                // today, Wednesday
-        $this->sellOn('2026-11-23 09:00:00', 2);             // Monday, same week
+        $this->sellOn('2026-11-23 09:00:00', 2);             // same month
         $this->sellOn('2026-11-10 09:00:00');                // same month
         $this->sellOn('2026-02-10 09:00:00');                // same year
         $voided = $this->sellOn('2026-11-25 08:00:00', 3);
@@ -74,11 +74,39 @@ class DashboardTest extends TestCase
         $this->assertSame(40000, $periods['today']->profit);
         $this->assertSame(40.0, $periods['today']->margin);
 
-        $this->assertSame(333000, $periods['week']->omzet);
-        $this->assertSame(120000, $periods['week']->profit);
+        // Owner's view: bought at 60.000 + PPN = 66.600, sold at 111.000.
+        $this->assertSame(66600, $periods['today']->modal);
+        $this->assertSame(44400, $periods['today']->untung);
+        $this->assertSame(40.0, $periods['today']->untung_margin);
+        $this->assertSame(5 * 66600, $periods['year']->modal);
+
+        $this->assertSame(['today', 'month', 'year'], array_keys($periods));
         $this->assertSame(444000, $periods['month']->omzet);
         $this->assertSame(555000, $periods['year']->omzet);
         $this->assertSame(200000, $periods['year']->profit);
+    }
+
+    public function test_modal_is_the_invoice_purchase_price_of_the_units_sold(): void
+    {
+        $product = Product::factory()->withStock(1, 9000)->create(['het' => 200000]);
+        foreach ([['F-2', 'inclusive', 44020], ['F-3', 'exclusive', 40000], ['F-4', 'none', 41000]] as [$number, $mode, $price]) {
+            app(PurchaseService::class)->create([
+                'supplier_id' => Supplier::factory()->create()->id, 'invoice_number' => $number, 'invoice_date' => '2026-11-01',
+                'tax_mode' => $mode, 'items' => [['product_id' => $product->id, 'quantity' => 1, 'unit_price' => $price]],
+            ], $this->admin);
+        }
+
+        $sale = $this->sellOnProduct($product, 4);
+
+        // FIFO: opening stock 9.000 + 44.020 (incl. PPN) + 44.400 (40.000 + PPN) + 41.000 (no PPN).
+        $summary = app(SalesReportService::class)->summary(now()->startOfDay(), now()->endOfDay());
+        $this->assertSame(138420, $summary->modal);
+        $this->assertSame($sale->total - 138420, $summary->untung);
+    }
+
+    private function sellOnProduct(Product $product, int $quantity): Sale
+    {
+        return app(SaleService::class)->checkout($this->admin, ['items' => [$product->id => ['quantity' => $quantity]]], $product->het * $quantity);
     }
 
     public function test_daily_series_has_every_day_of_month(): void
@@ -92,7 +120,8 @@ class DashboardTest extends TestCase
         $day = $daily->first(fn ($d) => $d->date->day === 23);
         $this->assertSame(2, $day->transactions);
         $this->assertSame(333000, $day->omzet);
-        $this->assertSame(120000, $day->profit);
+        // Bought at 60.000 + PPN = 66.600 each: 333.000 − 3 x 66.600.
+        $this->assertSame(133200, $day->untung);
         $this->assertSame(0, $daily->first()->omzet);
     }
 
@@ -140,7 +169,7 @@ class DashboardTest extends TestCase
         }
 
         $this->actingAs($this->admin)->get('/dashboard')->assertOk()
-            ->assertSeeInOrder(['Omzet per asal barang', 'Faktur dengan PPN (supplier PKP)', 'Rp 2.220.000', 'Faktur tanpa PPN (supplier non-PKP)', 'Rp 222.000', 'Lainnya (stok awal / penyesuaian)', 'Total']);
+            ->assertSeeInOrder(['Pajak per asal barang', 'Laba setelah PPN', 'Faktur dengan PPN (supplier PKP)', 'Rp 2.220.000', 'Faktur tanpa PPN (supplier non-PKP)', 'Rp 222.000', 'Lainnya (stok awal / penyesuaian)', 'Total']);
     }
 
     public function test_by_source_totals_match_when_rounding_splits_unevenly(): void
@@ -176,9 +205,10 @@ class DashboardTest extends TestCase
         $this->actingAs($this->admin)->get('/dashboard')
             ->assertOk()
             ->assertSee('Rp 111.000')
-            ->assertSeeInOrder(['omzet termasuk PPN', 'Omzet tanpa PPN (DPP)', 'Rp 100.000', 'PPN keluaran', 'Rp 11.000', 'Modal (HPP)', 'Rp 60.000', 'Laba kotor', 'Rp 40.000', 'margin 40,0%'])
+            ->assertSeeInOrder(['Total Penjualan', 'Rp 111.000', 'Modal', 'Rp 66.600', 'Keuntungan', 'Rp 44.400', '40,0% dari omzet'])
             ->assertSee('PPN lebih bayar')
-            ->assertSee('Grafik omzet dan laba kotor harian', false);
+            ->assertSee('Grafik omzet dan untung harian', false)
+            ->assertSeeInOrder(['Omzet & untung harian', 'untung Rp 44.400', 'Omzet per kategori', 'Aftermarket', 'Rp 111.000', 'Rp 66.600', 'Rp 44.400']);
 
         $this->get('/dashboard?month=2026-10')->assertOk()->assertSee('Belum ada penjualan di bulan ini.');
     }

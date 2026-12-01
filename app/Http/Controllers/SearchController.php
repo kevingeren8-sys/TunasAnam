@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Supplier;
-use App\Support\Percent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -49,11 +48,12 @@ class SearchController extends Controller
     public function customers(Request $request): JsonResponse
     {
         $results = $this->byName(Customer::query(), $request->query('q'))
-            ->get(['id', 'name', 'phone', 'default_discount_bp'])
+            ->with('categoryDiscounts.category')
+            ->get(['id', 'name', 'phone'])
             ->map(fn (Customer $customer) => [
                 'id' => $customer->id,
                 'label' => $customer->name,
-                'detail' => 'diskon '.Percent::format($customer->default_discount_bp).($customer->phone ? ' · '.$customer->phone : ''),
+                'detail' => $customer->discountSummary().($customer->phone ? ' · '.$customer->phone : ''),
             ]);
 
         return response()->json(['results' => $results]);

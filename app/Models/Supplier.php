@@ -16,7 +16,6 @@ class Supplier extends Model
         'name',
         'phone',
         'address',
-        'npwp',
     ];
 
     public function purchases(): HasMany

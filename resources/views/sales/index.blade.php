@@ -3,7 +3,11 @@
 @section('title', 'Penjualan')
 
 @section('content')
-  <x-page-header :title="auth()->user()->isAdmin() ? 'Penjualan' : 'Penjualan Saya'" />
+  <x-page-header :title="auth()->user()->isAdmin() ? 'Penjualan' : 'Penjualan Saya'">
+    <a href="{{ route('receivables.index') }}" class="btn btn-label-primary">
+      <i class="icon-base ti tabler-file-dollar me-1"></i> Piutang
+    </a>
+  </x-page-header>
 
   <div class="card">
     @if ($filteredCustomer)
@@ -34,7 +38,11 @@
             @endforeach
           </select>
         </div>
-        <div class="col-sm-3 d-flex gap-2">
+        <div class="col-sm-3 d-flex flex-wrap gap-2 align-items-center">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="unpaid" value="1" id="unpaid" @checked(request()->boolean('unpaid')) />
+            <label class="form-check-label" for="unpaid">Belum lunas</label>
+          </div>
           <button type="submit" class="btn btn-label-primary">Filter</button>
           <a href="{{ route('sales.index') }}" class="btn btn-label-secondary">Reset</a>
         </div>
@@ -66,7 +74,12 @@
               @endif
               <td class="text-end">{{ $sale->items_count }}</td>
               <td class="text-end"><x-rupiah :amount="$sale->total" /></td>
-              <td><span class="badge bg-label-{{ $sale->status->badgeColor() }}">{{ $sale->status->label() }}</span></td>
+              <td class="text-nowrap">
+                <span class="badge bg-label-{{ $sale->status->badgeColor() }}">{{ $sale->status->label() }}</span>
+                @if ($sale->isOutstanding())
+                  <span class="badge bg-label-warning">Sisa <x-rupiah :amount="$sale->balance" /></span>
+                @endif
+              </td>
             </tr>
           @empty
             <tr>

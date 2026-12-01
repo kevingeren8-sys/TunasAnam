@@ -18,6 +18,7 @@ class TaxReportController extends Controller
 
         $purchases = Purchase::query()
             ->with('supplier')
+            ->active()
             ->whereYear('invoice_date', $year)
             ->where('tax_amount', '>', 0)
             ->orderBy('invoice_date')

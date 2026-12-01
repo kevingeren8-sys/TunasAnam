@@ -56,6 +56,27 @@ class SalesHistoryTest extends TestCase
         $this->actingAs(User::factory()->cashier()->create())->get("/sales/{$sale->id}")->assertForbidden();
     }
 
+    public function test_printed_receipt_follows_receipt_access_and_hides_tax(): void
+    {
+        config(['pos.receipt.shop_name' => 'Toko Uji', 'pos.receipt.address' => 'Jl. Contoh 1']);
+        $product = Product::factory()->withStock(10)->create();
+        $owner = User::factory()->cashier()->create();
+        $sale = $this->makeSale($owner, $product);
+
+        $this->actingAs($owner)->get("/sales/{$sale->id}/print")
+            ->assertOk()
+            ->assertSee('Toko Uji')
+            ->assertSee('Jl. Contoh 1')
+            ->assertSee($product->name)
+            ->assertSee('size: 58mm auto', false)
+            ->assertDontSee('PPN')
+            ->assertDontSee('DPP');
+        $this->actingAs($owner)->get("/sales/{$sale->id}/print?w=80")->assertOk()->assertSee('size: 80mm auto', false);
+        $this->actingAs(User::factory()->admin()->create())->get("/sales/{$sale->id}/print")->assertOk();
+        $this->actingAs(User::factory()->cashier()->create())->get("/sales/{$sale->id}/print")->assertForbidden();
+        $this->actingAs($owner)->get("/sales/{$sale->id}")->assertSee(route('sales.print', $sale), false);
+    }
+
     public function test_admin_voids_sale_and_stock_is_returned(): void
     {
         $product = Product::factory()->withStock(10)->create();

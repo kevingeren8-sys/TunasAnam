@@ -22,7 +22,7 @@
           <tr>
             <th>Nama</th>
             <th>Telepon</th>
-            <th class="text-end">Diskon default</th>
+            <th class="text-end">Diskon per kategori</th>
             <th class="text-end">Harga khusus</th>
             <th class="text-end">Transaksi</th>
           </tr>
@@ -32,7 +32,7 @@
             <tr>
               <td><a href="{{ route('customers.show', $customer) }}" class="fw-medium">{{ $customer->name }}</a></td>
               <td>{{ $customer->phone ?? '-' }}</td>
-              <td class="text-end">{{ \App\Support\Percent::format($customer->default_discount_bp) }}</td>
+              <td class="text-end small">{{ $customer->discountSummary() }}</td>
               <td class="text-end">{{ $customer->prices_count }} barang</td>
               <td class="text-end">{{ $customer->sales_count }}</td>
             </tr>

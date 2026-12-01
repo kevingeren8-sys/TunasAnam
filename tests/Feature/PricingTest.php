@@ -26,7 +26,7 @@ class PricingTest extends TestCase
 
         $this->pricing = app(PricingService::class);
         $this->product = Product::factory()->create(['het' => 76000, 'general_discount_bp' => 2500]);
-        $this->customer = Customer::factory()->create(['default_discount_bp' => 4000]);
+        $this->customer = Customer::factory()->withDiscount(4000)->create();
     }
 
     private function lastPrice(int $unitPrice, int $het, ?int $discount): CustomerPrice
@@ -43,7 +43,7 @@ class PricingTest extends TestCase
         $this->assertSame(PriceSource::General, $quote->source);
     }
 
-    public function test_customer_without_history_gets_default_discount(): void
+    public function test_customer_without_history_gets_category_discount(): void
     {
         $quote = $this->pricing->quote($this->product, $this->customer);
 
@@ -77,7 +77,7 @@ class PricingTest extends TestCase
         $this->assertSame(4500, $quote->discountBp);
     }
 
-    public function test_after_het_increase_manual_last_price_falls_back_to_default_discount(): void
+    public function test_after_het_increase_manual_last_price_falls_back_to_category_discount(): void
     {
         $this->product->het = 80000;
 

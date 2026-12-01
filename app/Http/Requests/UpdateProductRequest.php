@@ -13,7 +13,10 @@ class UpdateProductRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->normalizeRupiah(['het']);
-        $this->merge(['sku' => trim((string) $this->input('sku'))]);
+        $this->merge([
+            'sku' => trim((string) $this->input('sku')),
+            'min_stock' => blank($this->input('min_stock')) ? null : $this->input('min_stock'),
+        ]);
     }
 
     public function rules(): array
@@ -23,6 +26,13 @@ class UpdateProductRequest extends FormRequest
             'name' => ['required', 'string', 'max:150'],
             // Once a product has a HET it cannot be cleared again (it is needed to sell).
             'het' => [$this->route('product')->het === null ? 'nullable' : 'required', 'integer', 'min:1', 'max:1000000000000'],
+            'min_stock' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'category_id' => ['required', 'integer', 'exists:categories,id'],
         ];
+    }
+
+    public function attributes(): array
+    {
+        return ['min_stock' => 'stok minimum', 'category_id' => 'kategori'];
     }
 }

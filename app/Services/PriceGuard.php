@@ -6,7 +6,7 @@ use App\Models\Product;
 
 /**
  * Flags a selling price that needs an admin's approval: when the price without VAT (DPP) is lower
- * than the FIFO cost of the units being sold. Messages shown to users never mention the cost.
+ * than the FIFO cost of the units being sold. Messages for cashiers never mention the cost.
  */
 class PriceGuard
 {
@@ -20,8 +20,14 @@ class PriceGuard
             return false; // Not enough stock; checkout rejects it for that reason instead.
         }
 
+        return self::isBelowCost($unitPrice * $quantity, $cost);
+    }
+
+    /** True when the price without VAT (DPP) of a line total is lower than its FIFO cost. */
+    public static function isBelowCost(int $lineTotal, int $cost): bool
+    {
         $rate = (int) config('pos.ppn_rate');
-        $dpp = intdiv(2 * $unitPrice * $quantity * 100 + (100 + $rate), 2 * (100 + $rate));
+        $dpp = intdiv(2 * $lineTotal * 100 + (100 + $rate), 2 * (100 + $rate));
 
         return $dpp < $cost;
     }

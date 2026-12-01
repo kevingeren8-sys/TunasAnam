@@ -17,9 +17,13 @@ class SupplierAndInputVatTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
 
-        $this->actingAs($admin)->post('/suppliers', ['name' => 'CV Sumber Jaya Motor', 'npwp' => '01.234.567.8-901.000'])
+        $this->actingAs($admin)->get('/suppliers/create')->assertOk()
+            ->assertSee('Alamat')->assertDontSee('NPWP')->assertDontSee('tempo');
+
+        $this->post('/suppliers', ['name' => 'CV Sumber Jaya Motor', 'address' => 'Jl. Gunung Sahari 12, Jakarta'])
             ->assertRedirect(route('suppliers.index'));
         $supplier = Supplier::where('name', 'CV Sumber Jaya Motor')->firstOrFail();
+        $this->assertSame('Jl. Gunung Sahari 12, Jakarta', $supplier->address);
 
         $this->put("/suppliers/{$supplier->id}", ['name' => 'CV Sumber Jaya Motor', 'phone' => '0812'])
             ->assertRedirect(route('suppliers.index'));

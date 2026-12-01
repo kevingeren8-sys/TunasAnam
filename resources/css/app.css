@@ -1,0 +1,193 @@
+/* Tunas Anam theme: purple primary (set in the SCSS theme variables) + mint accent, rounded "app" cards. */
+:root {
+  --tf-accent: #5dcaa5;
+  --tf-accent-hover: #4dbb96;
+  --tf-accent-ink: #04342c;
+  --tf-accent-soft: #e1f5ee;
+  --tf-primary-deep: #3c3489;
+  --tf-primary-soft: #cecbf6;
+  --tf-bottom-nav-height: 4.75rem;
+}
+
+/* Mint action button: only for the main action on a screen (Bayar, add to cart). */
+.btn-accent {
+  --bs-btn-color: var(--tf-accent-ink);
+  --bs-btn-bg: var(--tf-accent);
+  --bs-btn-border-color: var(--tf-accent);
+  --bs-btn-hover-color: var(--tf-accent-ink);
+  --bs-btn-hover-bg: var(--tf-accent-hover);
+  --bs-btn-hover-border-color: var(--tf-accent-hover);
+  --bs-btn-active-color: var(--tf-accent-ink);
+  --bs-btn-active-bg: var(--tf-accent-hover);
+  --bs-btn-active-border-color: var(--tf-accent-hover);
+  --bs-btn-disabled-color: var(--tf-accent-ink);
+  --bs-btn-disabled-bg: var(--tf-accent);
+  --bs-btn-disabled-border-color: var(--tf-accent);
+  font-weight: 600;
+}
+
+.btn-round {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Hero card: the one figure that matters most on a page. */
+.card-hero {
+  background: var(--bs-primary);
+  color: #fff;
+}
+.card-hero .hero-label,
+.card-hero .hero-muted {
+  color: var(--tf-primary-soft);
+}
+.card-hero .hero-figure {
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.hero-rule {
+  width: 2.25rem;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--tf-accent);
+}
+.badge-mint {
+  background: var(--tf-accent-soft);
+  color: #085041;
+}
+.card-hero .badge-mint {
+  background: var(--tf-accent);
+  color: var(--tf-accent-ink);
+}
+
+/* Big figures on cards. */
+.figure-lg {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Pill choices (buyer, filters). */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.9rem;
+  border-radius: 50rem;
+  border: 1px solid var(--bs-primary-border-subtle);
+  background: var(--bs-paper-bg, #fff);
+  color: var(--tf-primary-deep);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.chip.active,
+.chip:hover {
+  background: var(--bs-primary);
+  border-color: var(--bs-primary);
+  color: #fff;
+}
+
+/* Navbar greeting. */
+.navbar-greeting {
+  line-height: 1.2;
+}
+.navbar-greeting small {
+  color: var(--bs-secondary-color);
+}
+.navbar-greeting strong {
+  color: var(--tf-primary-deep);
+}
+
+/* Bottom navigation for phones and tablets (the sidebar stays on laptops). */
+.tf-bottom-nav {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 1050;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  align-items: end;
+  padding: 0.5rem 0.25rem calc(0.6rem + env(safe-area-inset-bottom));
+  background: #fff;
+  border-radius: 1.5rem 1.5rem 0 0;
+  box-shadow: 0 -0.25rem 1.25rem rgba(44, 43, 74, 0.08);
+}
+.tf-bottom-nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.tf-bottom-nav a .icon-base {
+  font-size: 1.4rem;
+}
+.tf-bottom-nav a.active {
+  color: var(--bs-primary);
+  font-weight: 700;
+}
+.tf-bottom-nav .tf-bottom-nav-main {
+  width: 3.25rem;
+  height: 3.25rem;
+  margin-top: -1.75rem;
+  border-radius: 50%;
+  background: var(--tf-accent);
+  color: var(--tf-accent-ink);
+  border: 4px solid var(--bs-body-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tf-bottom-nav a.active .tf-bottom-nav-main {
+  background: var(--bs-primary);
+  color: #fff;
+}
+
+@media (max-width: 1199.98px) {
+  .layout-wrapper {
+    padding-bottom: var(--tf-bottom-nav-height);
+  }
+  /* The till total sits just above the bottom navigation on phones. */
+  .tf-sticky-total {
+    position: sticky;
+    bottom: calc(var(--tf-bottom-nav-height) + 0.5rem);
+    z-index: 5;
+  }
+}
+
+@media print {
+  .tf-bottom-nav {
+    display: none;
+  }
+}
+
+/* Dashboard figures inside the hero card. */
+.card-hero .dashboard-figures dt {
+  color: var(--tf-primary-soft);
+}
+.card-hero .dashboard-figures dd {
+  color: #fff;
+}
+.card-hero hr {
+  border-color: rgba(255, 255, 255, 0.25);
+  opacity: 1;
+}
+
+/* Till product tiles. */
+.product-tile {
+  padding: 1rem;
+  border-radius: 1rem;
+  border: 1px solid var(--bs-border-color);
+  background: var(--bs-paper-bg, #fff);
+}
+.product-tile:hover {
+  border-color: var(--bs-primary-border-subtle);
+}

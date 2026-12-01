@@ -31,6 +31,7 @@ class SaleController extends Controller
             })
             ->when($request->date('date'), fn ($query, $date) => $query->whereDate('created_at', $date))
             ->when(SaleStatus::tryFrom((string) $request->query('status')), fn ($query, $status) => $query->where('status', $status))
+            ->when($request->boolean('unpaid'), fn ($query) => $query->outstanding())
             ->latest('id')
             ->paginate(20)
             ->withQueryString();
@@ -46,7 +47,31 @@ class SaleController extends Controller
     {
         Gate::authorize('view', $sale);
 
-        return view('sales.show', ['sale' => $sale->load(['items', 'user', 'customer', 'voidedBy'])]);
+        return view('sales.show', ['sale' => $sale->load(['items', 'user', 'customer', 'voidedBy', 'payments.user'])]);
+    }
+
+    public function print(Request $request, Sale $sale): View
+    {
+        Gate::authorize('view', $sale);
+
+        $width = in_array($request->integer('w'), [58, 80], true) ? $request->integer('w') : (int) config('pos.receipt.width');
+
+        return view('sales.print', [
+            'sale' => $sale->load(['items', 'user', 'customer', 'payments']),
+            'width' => $width === 80 ? 80 : 58,
+            'shop' => config('pos.receipt'),
+        ]);
+    }
+
+    /** Invoice for 9,5" x 11" continuous form (2-3 ply, dot matrix) through the browser's print dialog. */
+    public function invoice(Sale $sale): View
+    {
+        Gate::authorize('view', $sale);
+
+        return view('sales.invoice', [
+            'sale' => $sale->load(['items', 'user', 'customer', 'payments']),
+            'shop' => config('pos.receipt'),
+        ]);
     }
 
     public function void(VoidSaleRequest $request, Sale $sale, SaleService $sales): RedirectResponse

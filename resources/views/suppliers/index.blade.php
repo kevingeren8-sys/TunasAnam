@@ -16,7 +16,6 @@
           <tr>
             <th>Nama</th>
             <th>Telepon</th>
-            <th>NPWP</th>
             <th class="text-end">Faktur</th>
             <th class="text-end">Aksi</th>
           </tr>
@@ -26,7 +25,6 @@
             <tr>
               <td class="fw-medium text-heading">{{ $supplier->name }}</td>
               <td>{{ $supplier->phone ?? '-' }}</td>
-              <td>{{ $supplier->npwp ?? '-' }}</td>
               <td class="text-end">
                 <a href="{{ route('purchases.index', ['supplier_id' => $supplier->id]) }}">{{ $supplier->purchases_count }}</a>
               </td>
@@ -36,7 +34,7 @@
             </tr>
           @empty
             <tr>
-              <td colspan="5" class="text-center text-body-secondary py-6">Belum ada supplier.</td>
+              <td colspan="4" class="text-center text-body-secondary py-6">Belum ada supplier.</td>
             </tr>
           @endforelse
         </tbody>

@@ -38,7 +38,15 @@
           @forelse ($purchases as $purchase)
             <tr>
               <td class="text-nowrap">{{ $purchase->invoice_date->format('d/m/Y') }}</td>
-              <td><a href="{{ route('purchases.show', $purchase) }}" class="fw-medium">{{ $purchase->invoice_number }}</a></td>
+              <td><a href="{{ route('purchases.show', $purchase) }}" class="fw-medium">{{ $purchase->invoice_number }}</a>
+                @if ($purchase->isCancelled())
+                  <span class="badge bg-label-danger ms-1">Dibatalkan</span>
+                @elseif ($purchase->isOverdue())
+                  <span class="badge bg-label-danger ms-1">Lewat jatuh tempo</span>
+                @elseif ($purchase->isOutstanding())
+                  <span class="badge bg-label-warning ms-1">Tempo</span>
+                @endif
+              </td>
               <td>{{ $purchase->supplier->name }}</td>
               <td class="text-end">{{ $purchase->items_count }}</td>
               <td class="text-end"><x-rupiah :amount="$purchase->subtotal" /></td>

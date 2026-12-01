@@ -46,3 +46,6 @@ yarn-error.log
 # Local only: database backups live in storage/app/private (already ignored), preview config has machine paths
 /.claude/launch.json
 *.sqlite
+
+# macOS Finder
+.DS_Store

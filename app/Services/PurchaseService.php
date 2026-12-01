@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\User;
 use App\Support\Percent;
+use App\Support\Rupiah;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -36,15 +37,20 @@ class PurchaseService
     /**
      * @param  array{supplier_id: int, invoice_number: string, invoice_date: string, tax_invoice_number?: string|null,
      *     tax_mode: string, tax_amount?: int|null, notes?: string|null,
-     *     items: list<array{product_id: ?int, new_product?: array{sku: string, name: string}|null, quantity: int,
+     *     payment_type?: 'paid'|'credit', paid_now?: int|null, due_date?: string|null,
+     *     items: list<array{product_id: ?int, new_product?: array{sku: string, name: string, category_id: int}|null, quantity: int,
      *     unit_price?: int|null, het?: int|null, supplier_discount_bp?: int|null}>}  $data
      *
-     * A line with new_product creates that product (SKU + name) in the same transaction, so a failed
+     * A line with new_product creates that product (SKU + name + category) in the same transaction, so a failed
      * invoice creates nothing. A line with a supplier discount gets its unit price from HET x (100% - discount).
      * When a line's HET differs from the product's HET, the product HET is updated, so all stock (old batches
      * too) sells at the new HET; each batch keeps its own cost. A product without a HET gets it here.
      *
-     * @throws ValidationException when a product without a HET has no HET on its line
+     * An invoice is paid in full now (default) or on credit (tempo): part or nothing paid now, the rest stays
+     * as balance (utang supplier) until its due date. Every amount paid is a supplier_payments row.
+     *
+     * @throws ValidationException when a product without a HET has no HET on its line,
+     *                             or more than the invoice total is paid now
      */
     public function create(array $data, User $user): Purchase
     {
@@ -66,6 +72,15 @@ class PurchaseService
 
             $amounts = self::calculate($data['items'], $mode, $data['tax_amount'] ?? null);
 
+            $credit = ($data['payment_type'] ?? 'paid') === 'credit';
+            $paidNow = $credit ? (int) ($data['paid_now'] ?? 0) : $amounts['total'];
+
+            if ($paidNow > $amounts['total']) {
+                throw ValidationException::withMessages([
+                    'paid_now' => 'Dibayar sekarang melebihi total faktur '.Rupiah::format($amounts['total']).'.',
+                ]);
+            }
+
             $purchase = Purchase::create([
                 'supplier_id' => $data['supplier_id'],
                 'user_id' => $user->id,
@@ -77,7 +92,13 @@ class PurchaseService
                 'tax_amount' => $amounts['tax_amount'],
                 'total' => $amounts['total'],
                 'notes' => $data['notes'] ?? null,
+                'due_date' => $credit ? $data['due_date'] : null,
+                'balance' => $amounts['total'] - $paidNow,
             ]);
+
+            if ($paidNow > 0) {
+                $purchase->payments()->create(['user_id' => $user->id, 'amount' => $paidNow, 'paid_at' => now()]);
+            }
 
             $products = Product::whereIn('id', array_column($data['items'], 'product_id'))->get()->keyBy('id');
 
@@ -101,6 +122,38 @@ class PurchaseService
             }
 
             return $purchase;
+        });
+    }
+
+    /**
+     * Cancels an invoice entered by mistake, so it can be entered again correctly. Only allowed while none
+     * of its units have been sold or adjusted; its stock is taken back and it leaves the PPN masukan report.
+     * The product HET it may have set is kept; the corrected invoice sets it again. It no longer counts as
+     * utang supplier; payments already made stay recorded so the shop knows what to ask back.
+     *
+     * @throws ValidationException when the invoice is already cancelled or some of its stock was used
+     */
+    public function cancel(Purchase $purchase, User $user, string $reason): Purchase
+    {
+        return DB::transaction(function () use ($purchase, $user, $reason) {
+            $locked = Purchase::whereKey($purchase->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->isCancelled()) {
+                throw ValidationException::withMessages(['purchase' => 'Faktur ini sudah dibatalkan.']);
+            }
+
+            foreach ($locked->items()->with('product')->orderBy('product_id')->get() as $item) {
+                $this->stock->recordPurchaseCancel($item, $locked, $user);
+            }
+
+            $locked->forceFill([
+                'cancelled_at' => now(),
+                'cancelled_by' => $user->getKey(),
+                'cancel_reason' => $reason,
+                'balance' => 0,
+            ])->save();
+
+            return $locked;
         });
     }
 

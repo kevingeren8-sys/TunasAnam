@@ -38,6 +38,8 @@ class StorePurchaseRequest extends FormRequest
             'items' => $items,
             'tax_amount' => $digits($this->input('tax_amount')),
             'invoice_number' => trim((string) $this->input('invoice_number')),
+            'payment_type' => $this->input('payment_type', 'paid'),
+            'paid_now' => $blankToNull($digits($this->input('paid_now'))),
         ]);
     }
 
@@ -47,13 +49,16 @@ class StorePurchaseRequest extends FormRequest
             'supplier_id' => ['required', 'integer', 'exists:suppliers,id'],
             'invoice_number' => [
                 'required', 'string', 'max:100',
-                Rule::unique('purchases', 'invoice_number')->where('supplier_id', $this->input('supplier_id')),
+                Rule::unique('purchases', 'invoice_number')->where('supplier_id', $this->input('supplier_id'))->whereNull('cancelled_at'),
             ],
             'invoice_date' => ['required', 'date', 'before_or_equal:today'],
             'tax_invoice_number' => ['nullable', 'string', 'max:100'],
             'tax_mode' => ['required', Rule::enum(TaxMode::class)],
             'tax_amount' => ['nullable', 'integer', 'min:0', 'max:1000000000000'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'payment_type' => ['required', Rule::in(['paid', 'credit'])],
+            'paid_now' => ['exclude_unless:payment_type,credit', 'nullable', 'integer', 'min:0', 'max:1000000000000'],
+            'due_date' => ['exclude_unless:payment_type,credit', 'required', 'date', 'after_or_equal:invoice_date'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.new' => ['boolean'],
             'items.*.product_id' => ['exclude_if:items.*.new,true', 'required', 'integer', 'exists:products,id'],
@@ -66,6 +71,7 @@ class StorePurchaseRequest extends FormRequest
                 },
             ],
             'items.*.new_name' => ['exclude_unless:items.*.new,true', 'required', 'string', 'max:150'],
+            'items.*.new_category_id' => ['exclude_unless:items.*.new,true', 'required', 'integer', 'exists:categories,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             'items.*.het' => ['nullable', 'required_with:items.*.supplier_discount', 'required_if:items.*.new,true', 'integer', 'min:1', 'max:1000000000000'],
             'items.*.supplier_discount' => [
@@ -108,7 +114,7 @@ class StorePurchaseRequest extends FormRequest
 
         $data['items'] = array_map(fn (array $row) => [
             'product_id' => $row['new'] ? null : (int) $row['product_id'],
-            'new_product' => $row['new'] ? ['sku' => $row['new_sku'], 'name' => trim($row['new_name'])] : null,
+            'new_product' => $row['new'] ? ['sku' => $row['new_sku'], 'name' => trim($row['new_name']), 'category_id' => (int) $row['new_category_id']] : null,
             'quantity' => (int) $row['quantity'],
             'het' => isset($row['het']) ? (int) $row['het'] : null,
             'supplier_discount_bp' => isset($row['supplier_discount']) ? Percent::toBasisPoints($row['supplier_discount']) : null,
@@ -127,6 +133,7 @@ class StorePurchaseRequest extends FormRequest
             'items.*.new_sku.required' => 'Baris :position: SKU produk baru wajib diisi.',
             'items.*.new_sku.distinct' => 'Baris :position: SKU produk baru dobel di faktur ini.',
             'items.*.new_name.required' => 'Baris :position: nama produk baru wajib diisi.',
+            'items.*.new_category_id.required' => 'Baris :position: pilih kategori produk baru.',
             'items.*.het.required_if' => 'HET baris :position wajib diisi untuk produk baru.',
             'items.*.quantity.required' => 'Qty baris :position wajib diisi.',
             'items.*.quantity.min' => 'Qty baris :position minimal 1.',
@@ -143,6 +150,8 @@ class StorePurchaseRequest extends FormRequest
             'invoice_number' => 'no. faktur',
             'invoice_date' => 'tanggal faktur',
             'tax_amount' => 'nilai PPN',
+            'paid_now' => 'dibayar sekarang',
+            'due_date' => 'jatuh tempo',
         ];
     }
 }

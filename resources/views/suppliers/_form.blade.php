@@ -7,4 +7,3 @@
     <div class="invalid-feedback">{{ $message }}</div>
   @enderror
 </div>
-<x-input name="npwp" label="NPWP (opsional)" :value="$supplier?->npwp" />

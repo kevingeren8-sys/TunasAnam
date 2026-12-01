@@ -6,6 +6,7 @@ use App\Http\Requests\AddToCartRequest;
 use App\Http\Requests\CheckoutRequest;
 use App\Http\Requests\SetCartCustomerRequest;
 use App\Http\Requests\UpdateCartRequest;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Services\CartService;
@@ -23,7 +24,12 @@ class PosController extends Controller
         $lines = $cart->lines();
 
         // Products without a HET have no selling price yet, so they are not offered at the till.
-        $products = Product::search($request->query('q'))->whereNotNull('het')->orderBy('name')->paginate(12)->withQueryString();
+        $products = Product::search($request->query('q'))
+            ->whereNotNull('het')
+            ->when($request->integer('category_id'), fn ($query, $id) => $query->where('category_id', $id))
+            ->orderBy('name')
+            ->paginate(12)
+            ->withQueryString();
         $lastPrices = $cart->lastPrices($customer, $products->getCollection()->modelKeys());
         $gridPrices = $products->getCollection()->mapWithKeys(fn (Product $product) => [
             $product->id => $pricing->quote($product, $customer, $lastPrices->get($product->id), rounded: $cart->isRounded()),
@@ -34,7 +40,7 @@ class PosController extends Controller
             'gridPrices' => $gridPrices,
             'search' => $request->query('q'),
             'customer' => $customer,
-            'discountOptions' => $pricing->discountOptions($customer),
+            'categories' => Category::ordered()->get(),
             'rounded' => $cart->isRounded(),
             'lines' => $lines,
             'total' => $lines->sum('subtotal'),
@@ -93,7 +99,7 @@ class PosController extends Controller
 
     public function checkout(CheckoutRequest $request, CartService $cart, SaleService $sales): RedirectResponse
     {
-        $sale = $sales->checkout($request->user(), $cart->contents(), (int) $request->validated('paid'));
+        $sale = $sales->checkout($request->user(), $cart->contents(), (int) $request->validated('paid'), $request->boolean('credit'));
 
         $cart->clear();
 

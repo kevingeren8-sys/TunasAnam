@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Enums\TaxMode;
+use App\Http\Requests\CancelPurchaseRequest;
 use App\Http\Requests\StorePurchaseRequest;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\Supplier;
@@ -48,6 +50,7 @@ class PurchaseController extends Controller
             'productsWithoutHet' => Product::whereIn('id', $productIds)->whereNull('het')->pluck('id')->all(),
             'preselectedProduct' => Product::find($request->integer('product_id')),
             'taxModes' => TaxMode::cases(),
+            'categories' => Category::ordered()->get(),
             'ppnRate' => (int) config('pos.ppn_rate'),
         ]);
     }
@@ -70,7 +73,15 @@ class PurchaseController extends Controller
     public function show(Purchase $purchase): View
     {
         return view('purchases.show', [
-            'purchase' => $purchase->load(['supplier', 'user', 'items.product']),
+            'purchase' => $purchase->load(['supplier', 'user', 'cancelledBy', 'items.product', 'payments.user']),
         ]);
+    }
+
+    public function cancel(CancelPurchaseRequest $request, Purchase $purchase, PurchaseService $purchases): RedirectResponse
+    {
+        $purchases->cancel($purchase, $request->user(), $request->validated('cancel_reason'));
+
+        return redirect()->route('purchases.show', $purchase)
+            ->with('success', 'Faktur dibatalkan dan stoknya ditarik kembali. Silakan input ulang faktur yang benar.');
     }
 }

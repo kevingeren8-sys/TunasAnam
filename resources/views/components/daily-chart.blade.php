@@ -1,7 +1,7 @@
 @props(['days'])
 
 {{--
-  Grouped bar chart: omzet (series 1) and laba kotor (series 2) per day, one shared Rupiah axis.
+  Grouped bar chart: omzet (series 1) and untung (series 2) per day, one shared Rupiah axis.
   Colors are slots 1-2 of the validated reference palette. Hover a day for exact values.
 --}}
 @php
@@ -16,8 +16,8 @@
   $plotW = $width - $left - $right;
   $plotH = $height - $top - $bottom;
 
-  $max = max(1, $days->max('omzet'), $days->max('profit'));
-  $min = min(0, $days->min('profit'));
+  $max = max(1, $days->max('omzet'), $days->max('untung'));
+  $min = min(0, $days->min('untung'));
 
   // "Nice" tick step: 1, 2 or 5 x 10^n, about four gridlines.
   $raw = ($max - $min) / 4;
@@ -72,13 +72,13 @@
 
   <div class="d-flex gap-4 mb-2 small text-body-secondary" aria-hidden="true">
     <span><span class="swatch" style="background: var(--series-1)"></span>Omzet</span>
-    <span><span class="swatch" style="background: var(--series-2)"></span>Laba kotor</span>
+    <span><span class="swatch" style="background: var(--series-2)"></span>Untung</span>
   </div>
 
   @if ($days->sum('transactions') === 0)
     <p class="text-center text-body-secondary py-8 mb-0">Belum ada penjualan di bulan ini.</p>
   @else
-    <svg viewBox="0 0 {{ $width }} {{ $height }}" role="img" aria-label="Grafik omzet dan laba kotor harian">
+    <svg viewBox="0 0 {{ $width }} {{ $height }}" role="img" aria-label="Grafik omzet dan untung harian">
       @for ($tick = $axisMin; $tick <= $axisMax + 0.5; $tick += $step)
         <line x1="{{ $left }}" x2="{{ $width - $right }}" y1="{{ $y($tick) }}" y2="{{ $y($tick) }}"
           stroke="{{ $tick == 0 ? 'var(--bs-secondary-color)' : 'var(--grid)' }}" stroke-width="1" />
@@ -93,15 +93,15 @@
           $profitX = $center + $gap / 2;
         @endphp
         <path d="{{ $bar($omzetX, $day->omzet) }}" fill="var(--series-1)" />
-        <path d="{{ $bar($profitX, $day->profit) }}" fill="var(--series-2)" />
+        <path d="{{ $bar($profitX, $day->untung) }}" fill="var(--series-2)" />
         @if ($day->date->day === 1 || $day->date->day % 5 === 0)
           <text class="axis-label" x="{{ $center }}" y="{{ $height - 8 }}" text-anchor="middle">{{ $day->date->day }}</text>
         @endif
         <rect class="hit" x="{{ $x0 }}" y="{{ $top }}" width="{{ $slot }}" height="{{ $plotH }}" tabindex="0"
           data-date="{{ $day->date->locale('id')->translatedFormat('l, d F') }}"
-          data-omzet="{{ Rupiah::format($day->omzet) }}" data-profit="{{ Rupiah::format($day->profit) }}"
+          data-omzet="{{ Rupiah::format($day->omzet) }}" data-profit="{{ Rupiah::format($day->untung) }}"
           data-count="{{ $day->transactions }}"
-          aria-label="{{ $day->date->format('d/m') }}: omzet {{ Rupiah::format($day->omzet) }}, laba {{ Rupiah::format($day->profit) }}" />
+          aria-label="{{ $day->date->format('d/m') }}: omzet {{ Rupiah::format($day->omzet) }}, untung {{ Rupiah::format($day->untung) }}" />
       @endforeach
     </svg>
     <div class="chart-tooltip d-none" role="status"></div>
@@ -120,7 +120,7 @@
             const d = target.dataset;
             tip.innerHTML = `<div class="fw-medium text-heading mb-1">${d.date}</div>`
               + `<div class="d-flex justify-content-between gap-4"><span><span class="swatch" style="background: var(--series-1)"></span>Omzet</span><span>${d.omzet}</span></div>`
-              + `<div class="d-flex justify-content-between gap-4"><span><span class="swatch" style="background: var(--series-2)"></span>Laba kotor</span><span>${d.profit}</span></div>`
+              + `<div class="d-flex justify-content-between gap-4"><span><span class="swatch" style="background: var(--series-2)"></span>Untung</span><span>${d.profit}</span></div>`
               + `<div class="text-body-secondary mt-1">${d.count} transaksi</div>`;
             tip.classList.remove('d-none');
 

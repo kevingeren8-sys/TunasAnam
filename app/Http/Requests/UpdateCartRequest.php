@@ -11,12 +11,12 @@ class UpdateCartRequest extends FormRequest
     use HandlesDiscountInput, NormalizesRupiah;
 
     /**
-     * Only an admin may type a manual price. Anyone may pick or type a discount;
-     * PriceGuard still stops a cashier's price that is too low.
+     * Selling prices are set by the admin: only an admin may pick a discount or type a price at the till.
+     * A cashier only changes quantities.
      */
     public function authorize(): bool
     {
-        return $this->user()->isAdmin() || blank($this->input('price'));
+        return $this->user()->isAdmin() || (blank($this->input('price')) && blank($this->input('discount')));
     }
 
     protected function prepareForValidation(): void

@@ -16,6 +16,12 @@ class StoreProductRequest extends FormRequest
         return [
             'sku' => ['required', 'string', 'max:50', 'unique:products,sku'],
             'name' => ['required', 'string', 'max:150'],
+            'category_id' => ['required', 'integer', 'exists:categories,id'],
         ];
+    }
+
+    public function attributes(): array
+    {
+        return ['category_id' => 'kategori'];
     }
 }

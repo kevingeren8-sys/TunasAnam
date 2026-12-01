@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AdjustmentReason;
 use App\Enums\StockBatchSource;
 use App\Enums\StockMovementType;
+use App\Enums\TaxMode;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
@@ -14,6 +15,7 @@ use App\Models\StockBatch;
 use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use LogicException;
 
@@ -41,6 +43,31 @@ class StockService
     }
 
     /**
+     * Takes back the units of a cancelled Barang Masuk line. Only allowed while its batch is untouched,
+     * so no sale or adjustment ever used units (or cost) from the wrong invoice.
+     *
+     * @throws ValidationException when some of the batch has already been sold or taken
+     */
+    public function recordPurchaseCancel(PurchaseItem $item, Purchase $purchase, User $user): StockMovement
+    {
+        return DB::transaction(function () use ($item, $purchase, $user) {
+            $locked = $this->lock($item->product);
+
+            $batch = StockBatch::where('purchase_item_id', $item->id)->lockForUpdate()->firstOrFail();
+
+            if ($batch->remaining !== $batch->quantity) {
+                throw ValidationException::withMessages([
+                    'purchase' => "Faktur tidak bisa dibatalkan: sebagian {$item->product->name} sudah terjual atau dikurangi.",
+                ]);
+            }
+
+            $batch->update(['remaining' => 0]);
+
+            return $this->writeMovement($item->product, $locked, -$batch->quantity, StockMovementType::PurchaseCancel, $user, purchase: $purchase);
+        });
+    }
+
+    /**
      * A negative delta removes stock from the oldest batches; a positive delta adds a batch
      * valued at the most recent batch cost (there is no invoice for found goods).
      */
@@ -51,7 +78,7 @@ class StockService
         }
 
         if ($delta > 0) {
-            $lastCost = (int) $product->stockBatches()->latest('received_at')->latest('id')->value('unit_cost');
+            $lastCost = (int) $product->stockBatches()->valid()->latest('received_at')->latest('id')->value('unit_cost');
 
             return $this->receive($product, $delta, $lastCost, $user, StockMovementType::Adjustment, StockBatchSource::Adjustment, reason: $reason, note: $note);
         }
@@ -130,6 +157,44 @@ class StockService
         }
 
         return $needed === 0 ? $cost : null;
+    }
+
+    /**
+     * What the shop paid for the next $quantity units (FIFO), as on the supplier invoices: VAT included when the
+     * invoice had PPN. Shown to the admin at the till so it compares directly with the VAT-inclusive selling price.
+     * Batches without an invoice (opening stock, adjustments) count at their recorded cost. Null if stock is short.
+     */
+    public function peekPurchasePrice(Product $product, int $quantity): ?int
+    {
+        $rate = (int) config('pos.ppn_rate');
+        $total = 0;
+        $needed = $quantity;
+
+        $batches = $product->stockBatches()
+            ->with('purchaseItem.purchase')
+            ->where('remaining', '>', 0)
+            ->orderBy('received_at')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($batches as $batch) {
+            if ($needed === 0) {
+                break;
+            }
+
+            $item = $batch->purchaseItem;
+            $unitPrice = match ($item?->purchase->tax_mode) {
+                TaxMode::Inclusive, TaxMode::None => $item->unit_price,
+                TaxMode::Exclusive => intdiv(2 * $item->unit_price * (100 + $rate) + 100, 200),
+                null => $batch->unit_cost,
+            };
+
+            $take = min($needed, $batch->remaining);
+            $total += $take * $unitPrice;
+            $needed -= $take;
+        }
+
+        return $needed === 0 ? $total : null;
     }
 
     private function receive(

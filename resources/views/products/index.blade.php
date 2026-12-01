@@ -13,8 +13,14 @@
 
   <div class="card">
     <div class="card-header">
-      <form method="GET" class="d-flex gap-2" role="search">
-        <input type="search" name="q" value="{{ $search }}" class="form-control" placeholder="Cari nama atau SKU…" />
+      <form method="GET" class="d-flex flex-wrap gap-2" role="search">
+        <input type="search" name="q" value="{{ $search }}" class="form-control flex-grow-1 w-auto" placeholder="Cari nama atau SKU…" />
+        <select name="category_id" class="form-select w-auto" aria-label="Kategori" onchange="this.form.requestSubmit()">
+          <option value="">Semua kategori</option>
+          @foreach ($categories as $category)
+            <option value="{{ $category->id }}" @selected(request()->integer('category_id') === $category->id)>{{ $category->name }}</option>
+          @endforeach
+        </select>
         <button class="btn btn-label-primary" type="submit">Cari</button>
       </form>
     </div>
@@ -24,8 +30,9 @@
           <tr>
             <th>SKU</th>
             <th>Nama</th>
-            <th class="text-end">HET</th>
-            <th class="text-end">Diskon</th>
+            <th>Kategori</th>
+            <th class="text-end">HET / nett</th>
+            <th class="text-end">Aturan umum</th>
             <th class="text-end">Harga umum</th>
             <th class="text-end">Stok</th>
             @if (auth()->user()->isAdmin())
@@ -38,11 +45,12 @@
             <tr>
               <td><code>{{ $product->sku }}</code></td>
               <td class="fw-medium text-heading">{{ $product->name }}</td>
+              <td><span class="badge bg-label-secondary">{{ $product->category->name }}</span></td>
               @if ($product->het === null)
                 <td class="text-end" colspan="3"><span class="badge bg-label-warning">HET belum diisi</span></td>
               @else
                 <td class="text-end text-body-secondary"><x-rupiah :amount="$product->het" /></td>
-                <td class="text-end">{{ \App\Support\Percent::format($product->general_discount_bp) }}</td>
+                <td class="text-end">{{ $product->generalPriceRule() }}</td>
                 <td class="text-end fw-medium"><x-rupiah :amount="$product->generalPrice()" /></td>
               @endif
               <td class="text-end">
@@ -57,7 +65,7 @@
             </tr>
           @empty
             <tr>
-              <td colspan="7" class="text-center text-body-secondary py-6">Belum ada produk.</td>
+              <td colspan="8" class="text-center text-body-secondary py-6">Belum ada produk.</td>
             </tr>
           @endforelse
         </tbody>

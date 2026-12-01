@@ -14,9 +14,9 @@ enum PriceSource: string
     {
         return match ($this) {
             self::General => 'Harga umum',
-            self::CustomerDiscount => 'Diskon customer',
-            self::CustomerPrice => 'Harga terakhir customer',
-            self::ChosenDiscount => 'Diskon dipilih',
+            self::CustomerDiscount => 'Diskon customer (kategori)',
+            self::CustomerPrice => 'Harga sebelumnya',
+            self::ChosenDiscount => 'Diskon dipilih admin',
             self::Manual => 'Harga manual',
         };
     }

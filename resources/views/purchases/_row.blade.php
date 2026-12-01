@@ -19,6 +19,13 @@
         <input type="text" name="items[{{ $index }}][new_name]" value="{{ $row['new_name'] ?? '' }}" placeholder="Nama produk baru"
           class="form-control @error('items.'.$index.'.new_name') is-invalid @enderror" aria-label="Nama produk baru" data-new-input />
       </div>
+      <select name="items[{{ $index }}][new_category_id]" class="form-select form-select-sm mt-2 @error('items.'.$index.'.new_category_id') is-invalid @enderror"
+        aria-label="Kategori produk baru" data-new-category>
+        @foreach ($categories as $category)
+          <option value="{{ $category->id }}" data-markup="{{ $category->suggested_markup_pct }}"
+            @selected((string) ($row['new_category_id'] ?? $categories->first()->id) === (string) $category->id)>{{ $category->name }}</option>
+        @endforeach
+      </select>
       @error('items.'.$index.'.new_sku')
         <div class="invalid-feedback d-block">{{ $message }}</div>
       @enderror
@@ -36,6 +43,7 @@
     <input type="text" inputmode="numeric" name="items[{{ $index }}][het]" value="{{ $row['het'] ?? '' }}"
       class="form-control @error('items.'.$index.'.het') is-invalid @enderror" style="min-width: 7.5rem" data-het aria-label="HET"
       @if ($needsHet) required placeholder="wajib" @endif />
+    <button type="button" class="btn btn-link btn-sm px-0 d-none text-nowrap" data-suggest-het></button>
   </td>
   <td>
     <div class="input-group" style="min-width: 6.5rem">

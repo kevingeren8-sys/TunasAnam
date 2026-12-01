@@ -10,6 +10,7 @@ use App\Models\SaleItem;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -31,8 +32,15 @@ class SalesReportService
 
         $dpp = (int) $sales->dpp;
         $profit = $dpp - $hpp;
+        $omzet = (int) $sales->omzet;
+        $modal = $this->purchaseCost($from, $to);
 
         return (object) [
+            // Owner's view, the same sum as the till: what buyers paid, what the shop paid the suppliers for those
+            // units (as on the invoices), and the difference. No tax figures.
+            'modal' => $modal,
+            'untung' => $omzet - $modal,
+            'untung_margin' => $omzet > 0 ? round(($omzet - $modal) / $omzet * 100, 1) : null,
             'transactions' => (int) $sales->transactions,
             'omzet' => (int) $sales->omzet,
             'dpp' => $dpp,
@@ -44,7 +52,40 @@ class SalesReportService
     }
 
     /**
-     * @return array<string, object> keyed by period name: today, week (Monday-today), month, year
+     * What the shop paid its suppliers for the units sold between $from and $to, per FIFO batch as on the invoice:
+     * VAT included when the invoice had PPN (exclusive invoices get PPN added per unit, rounded half up). Batches
+     * without an invoice (opening stock, adjustments) count at their recorded cost; sale items without batch
+     * records at their HPP.
+     */
+    public function purchaseCost(CarbonInterface $from, CarbonInterface $to): int
+    {
+        return (int) DB::table('sale_items as si')
+            ->leftJoinSub($this->itemModal(), 'im', 'im.sale_item_id', '=', 'si.id')
+            ->whereIn('si.sale_id', $this->completedBetween($from, $to)->select('id'))
+            ->sum(DB::raw('COALESCE(im.modal, si.cost_total)'));
+    }
+
+    /**
+     * Per sale item (sale_item_id, modal): what the shop paid its suppliers for the item's units, per FIFO batch as
+     * on the invoice (VAT included when the invoice had PPN; exclusive invoices get PPN added per unit, rounded
+     * half up). Batches without an invoice count at their recorded cost. Join it with
+     * COALESCE(im.modal, si.cost_total) so items without batch records fall back to their HPP.
+     */
+    public function itemModal(): QueryBuilder
+    {
+        return DB::table('sale_item_batches as sib')
+            ->join('stock_batches as b', 'b.id', '=', 'sib.stock_batch_id')
+            ->leftJoin('purchase_items as pi', 'pi.id', '=', 'b.purchase_item_id')
+            ->leftJoin('purchases as p', 'p.id', '=', 'pi.purchase_id')
+            ->groupBy('sib.sale_item_id')
+            ->selectRaw('sib.sale_item_id, SUM(sib.quantity * CASE
+                    WHEN p.tax_mode = ? THEN (2 * pi.unit_price * ? + 100) / 200
+                    WHEN p.tax_mode IS NOT NULL THEN pi.unit_price
+                    ELSE sib.unit_cost END) as modal', [TaxMode::Exclusive->value, 100 + (int) config('pos.ppn_rate')]);
+    }
+
+    /**
+     * @return array<string, object> keyed by period name: today, month, year
      */
     public function periods(CarbonInterface $now): array
     {
@@ -52,16 +93,15 @@ class SalesReportService
 
         return [
             'today' => $this->summary($now->startOfDay(), $now->endOfDay()),
-            'week' => $this->summary($now->startOfWeek(CarbonInterface::MONDAY), $now->endOfDay()),
             'month' => $this->summary($now->startOfMonth(), $now->endOfDay()),
             'year' => $this->summary($now->startOfYear(), $now->endOfDay()),
         ];
     }
 
     /**
-     * Omzet and profit per day for every day of the given month.
+     * Omzet and untung (omzet − modal as invoiced) per day for every day of the given month.
      *
-     * @return Collection<int, object{date: CarbonImmutable, omzet: int, profit: int, transactions: int}>
+     * @return Collection<int, object{date: CarbonImmutable, omzet: int, untung: int, transactions: int}>
      */
     public function daily(CarbonInterface $month): Collection
     {
@@ -69,17 +109,18 @@ class SalesReportService
         $to = $from->endOfMonth();
 
         $sales = $this->completedBetween($from, $to)
-            ->selectRaw('DATE(created_at) as day, COUNT(*) as transactions, SUM(total) as omzet, SUM(dpp) as dpp')
+            ->selectRaw('DATE(created_at) as day, COUNT(*) as transactions, SUM(total) as omzet')
             ->groupBy(DB::raw('DATE(created_at)'))
             ->get()
             ->keyBy(fn ($row) => substr((string) $row->day, 0, 10));
 
-        $costs = SaleItem::query()
-            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-            ->where('sales.status', SaleStatus::Completed)
-            ->whereBetween('sales.created_at', [$from, $to])
-            ->selectRaw('DATE(sales.created_at) as day, SUM(sale_items.cost_total) as hpp')
-            ->groupBy(DB::raw('DATE(sales.created_at)'))
+        $costs = DB::table('sale_items as si')
+            ->join('sales as s', 's.id', '=', 'si.sale_id')
+            ->leftJoinSub($this->itemModal(), 'im', 'im.sale_item_id', '=', 'si.id')
+            ->where('s.status', SaleStatus::Completed->value)
+            ->whereBetween('s.created_at', [$from, $to])
+            ->selectRaw('DATE(s.created_at) as day, SUM(COALESCE(im.modal, si.cost_total)) as modal')
+            ->groupBy(DB::raw('DATE(s.created_at)'))
             ->get()
             ->keyBy(fn ($row) => substr((string) $row->day, 0, 10));
 
@@ -92,7 +133,7 @@ class SalesReportService
                 'date' => $date,
                 'transactions' => (int) ($row->transactions ?? 0),
                 'omzet' => (int) ($row->omzet ?? 0),
-                'profit' => (int) ($row->dpp ?? 0) - (int) ($costs->get($key)->hpp ?? 0),
+                'untung' => (int) ($row->omzet ?? 0) - (int) ($costs->get($key)->modal ?? 0),
             ];
         });
     }
@@ -106,7 +147,7 @@ class SalesReportService
         $to = $from->endOfMonth();
 
         $output = (int) $this->completedBetween($from, $to)->sum('tax_amount');
-        $input = (int) Purchase::whereBetween('invoice_date', [$from->toDateString(), $to->toDateString()])->sum('tax_amount');
+        $input = (int) Purchase::active()->whereBetween('invoice_date', [$from->toDateString(), $to->toDateString()])->sum('tax_amount');
 
         return (object) [
             'output' => $output,
@@ -192,6 +233,40 @@ class SalesReportService
                 'tax' => $group['omzet'] - $group['dpp'],
                 'profit' => $profit,
                 'margin' => $group['dpp'] > 0 ? round($profit / $group['dpp'] * 100, 1) : null,
+            ];
+        });
+    }
+
+    /**
+     * Omzet, modal (as invoiced) and untung per product category (the product's current category); the groups add
+     * up exactly to summary()'s omzet, modal and untung.
+     *
+     * @return Collection<int, object{label: string, omzet: int, modal: int, untung: int, margin: ?float}>
+     */
+    public function byCategory(CarbonInterface $from, CarbonInterface $to): Collection
+    {
+        $rows = DB::table('sale_items as si')
+            ->join('sales as s', 's.id', '=', 'si.sale_id')
+            ->join('products as p', 'p.id', '=', 'si.product_id')
+            ->join('categories as c', 'c.id', '=', 'p.category_id')
+            ->leftJoinSub($this->itemModal(), 'im', 'im.sale_item_id', '=', 'si.id')
+            ->where('s.status', SaleStatus::Completed->value)
+            ->whereBetween('s.created_at', [$from, $to])
+            ->groupBy('c.id', 'c.name', 'c.position')
+            ->orderBy('c.position')->orderBy('c.name')
+            ->selectRaw('c.name as label, SUM(si.subtotal) as omzet, SUM(COALESCE(im.modal, si.cost_total)) as modal')
+            ->get();
+
+        return $rows->map(function ($row) {
+            $omzet = (int) $row->omzet;
+            $modal = (int) $row->modal;
+
+            return (object) [
+                'label' => $row->label,
+                'omzet' => $omzet,
+                'modal' => $modal,
+                'untung' => $omzet - $modal,
+                'margin' => $omzet > 0 ? round(($omzet - $modal) / $omzet * 100, 1) : null,
             ];
         });
     }

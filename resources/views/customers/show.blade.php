@@ -3,7 +3,7 @@
 @section('title', $customer->name)
 
 @section('content')
-  <x-page-header :title="$customer->name" :subtitle="'Diskon default '.\App\Support\Percent::format($customer->default_discount_bp).' dari HET'.($customer->phone ? ' · '.$customer->phone : '')">
+  <x-page-header :title="$customer->name" :subtitle="$customer->discountSummary().($customer->phone ? ' · '.$customer->phone : '').($customer->address ? ' · '.$customer->address : '')">
     <a href="{{ route('sales.index', ['customer_id' => $customer->id]) }}" class="btn btn-label-secondary">
       <i class="icon-base ti tabler-receipt me-1"></i> Riwayat transaksi
     </a>

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Category;
 use App\Models\Customer;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -15,7 +16,15 @@ class CustomerFactory extends Factory
         return [
             'name' => 'Bengkel '.fake()->unique()->lastName(),
             'phone' => fake()->numerify('08##########'),
-            'default_discount_bp' => 4000,
         ];
+    }
+
+    /** Gives the customer a discount (basis points) for a category, Aftermarket by default. */
+    public function withDiscount(int $discountBp, string $category = 'Aftermarket'): static
+    {
+        return $this->afterCreating(fn (Customer $customer) => $customer->categoryDiscounts()->create([
+            'category_id' => Category::where('name', $category)->value('id'),
+            'discount_bp' => $discountBp,
+        ]));
     }
 }

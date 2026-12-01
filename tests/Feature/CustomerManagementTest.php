@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerPrice;
 use App\Models\Product;
@@ -13,19 +14,40 @@ class CustomerManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admin_creates_customer_with_preset_or_typed_discount(): void
+    public function test_admin_creates_customer_with_discount_per_category(): void
     {
         $admin = User::factory()->admin()->create();
+        $aftermarket = Category::where('name', 'Aftermarket')->value('id');
+        $genuine = Category::where('name', 'Genuine')->value('id');
+        $ban = Category::where('name', 'Ban')->value('id');
+        $oli = Category::where('name', 'Oli')->value('id');
 
-        $this->actingAs($admin)->post('/customers', ['name' => 'Bengkel Jaya', 'default_discount_bp' => '4200'])->assertRedirect();
-        $this->assertSame(4200, Customer::where('name', 'Bengkel Jaya')->firstOrFail()->default_discount_bp);
+        $this->actingAs($admin)->post('/customers', [
+            'name' => 'Bengkel Jaya',
+            'address' => "Jl. Raya Cengkareng 5\nJakarta Barat",
+            "discount_{$aftermarket}" => '4200',
+            "discount_{$genuine}" => 'custom', "discount_{$genuine}_custom" => '17,5',
+            "discount_{$ban}" => '',
+            "discount_{$oli}" => '5000',
+        ])->assertRedirect();
 
-        $this->post('/customers', ['name' => 'Toko Khusus', 'default_discount_bp' => 'custom', 'default_discount_bp_custom' => '43,5'])->assertRedirect();
-        $this->assertSame(4350, Customer::where('name', 'Toko Khusus')->firstOrFail()->default_discount_bp);
+        $customer = Customer::where('name', 'Bengkel Jaya')->firstOrFail();
+        $this->assertSame("Jl. Raya Cengkareng 5\nJakarta Barat", $customer->address);
+        $this->assertSame(
+            [$aftermarket => 4200, $genuine => 1750],
+            $customer->categoryDiscounts()->pluck('discount_bp', 'category_id')->all(),
+        );
+        $this->assertSame('Aftermarket 42% · Genuine 17,5%', $customer->discountSummary());
 
-        $this->post('/customers', ['name' => 'Toko Lain', 'default_discount_bp' => 'custom', 'default_discount_bp_custom' => 'x'])
-            ->assertSessionHasErrors('default_discount_bp');
-        $this->post('/customers', ['name' => 'Bengkel Jaya', 'default_discount_bp' => '4000'])->assertSessionHasErrors('name');
+        $this->put("/customers/{$customer->id}", ['name' => 'Bengkel Jaya', "discount_{$aftermarket}" => '', "discount_{$ban}" => '3000'])
+            ->assertRedirect();
+        $this->assertSame([$ban => 3000], $customer->categoryDiscounts()->pluck('discount_bp', 'category_id')->all());
+
+        $this->post('/customers', ['name' => 'Toko Lain', "discount_{$aftermarket}" => 'custom', "discount_{$aftermarket}_custom" => 'x'])
+            ->assertSessionHasErrors("discount_{$aftermarket}");
+        $this->post('/customers', ['name' => 'Bengkel Jaya'])->assertSessionHasErrors('name');
+
+        $this->get('/customers/create')->assertOk()->assertSee('Genuine')->assertSee('Tanpa diskon')->assertDontSee("discount_{$oli}");
     }
 
     public function test_admin_edits_and_deletes_saved_customer_price(): void

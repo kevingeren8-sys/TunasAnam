@@ -6,19 +6,20 @@ use App\Models\Customer;
 use App\Models\CustomerPrice;
 use App\Models\Product;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
  * Cart for the checkout screen, kept in the session:
  * ['customer_id' => ?int, 'rounded' => bool, 'items' => [product_id => ['quantity' => int, 'discount' => ?int, 'price' => ?int]]]
- * 'discount' is a discount picked or typed at the till (basis points), 'price' an admin's manual price;
- * null means "automatic".
+ * 'discount' is a discount an admin picked or typed at the till (basis points), 'price' an admin's manual price;
+ * null means "automatic". A cashier always sells at the automatic price.
  */
 class CartService
 {
     private const KEY = 'pos.cart';
 
-    public function __construct(private Session $session, private PricingService $pricing, private PriceGuard $guard) {}
+    public function __construct(private Session $session, private PricingService $pricing, private StockService $stock) {}
 
     /** @return array{customer_id: ?int, rounded: bool, items: array<int, array{quantity: int, discount: ?int, price: ?int}>} */
     public function contents(): array
@@ -30,22 +31,19 @@ class CartService
     {
         $id = $this->contents()['customer_id'];
 
-        return $id ? Customer::find($id) : null;
+        return $id ? Customer::with('categoryDiscounts.category')->find($id) : null;
     }
 
     /**
-     * Switching buyer drops discounts that are not offered to the new buyer type.
+     * Switching buyer drops the discounts picked for the previous buyer; prices become automatic again.
      */
     public function setCustomer(?Customer $customer): void
     {
         $cart = $this->contents();
         $cart['customer_id'] = $customer?->id;
 
-        $allowed = $this->pricing->discountOptions($customer);
         foreach ($cart['items'] as $id => $item) {
-            if ($item['discount'] !== null && ! in_array($item['discount'], $allowed, true)) {
-                $cart['items'][$id]['discount'] = null;
-            }
+            $cart['items'][$id]['discount'] = null;
         }
 
         $this->save($cart);
@@ -104,7 +102,12 @@ class CartService
     }
 
     /**
-     * @return Collection<int, object{product: Product, quantity: int, discount: ?int, manual_price: ?int, quote: PriceQuote, subtotal: int, needs_approval: bool}>
+     * Each line also carries the price this customer paid last time (previous_price, previous_at) and what the shop
+     * paid the supplier per unit for these units (purchase_price, FIFO, as on the invoices; only ever shown to an admin).
+     * PriceGuard still compares the DPP with the FIFO cost without VAT.
+     *
+     * @return Collection<int, object{product: Product, quantity: int, discount: ?int, manual_price: ?int, quote: PriceQuote, subtotal: int,
+     *     needs_approval: bool, purchase_price: ?int, previous_price: ?int, previous_at: ?Carbon, discount_options: list<int>}>
      */
     public function lines(): Collection
     {
@@ -115,7 +118,10 @@ class CartService
 
         return $products->map(function (Product $product) use ($cart, $customer, $lastPrices) {
             $item = $cart['items'][$product->id];
-            $quote = $this->pricing->quote($product, $customer, $lastPrices->get($product->id), $item['discount'], $item['price'], $cart['rounded']);
+            $last = $lastPrices->get($product->id);
+            $quote = $this->pricing->quote($product, $customer, $last, $item['discount'], $item['price'], $cart['rounded']);
+            $cost = $this->stock->peekCost($product, $item['quantity']);
+            $paid = $this->stock->peekPurchasePrice($product, $item['quantity']);
 
             return (object) [
                 'product' => $product,
@@ -124,7 +130,11 @@ class CartService
                 'manual_price' => $item['price'],
                 'quote' => $quote,
                 'subtotal' => $quote->unitPrice * $item['quantity'],
-                'needs_approval' => $this->guard->needsApproval($product, $quote->unitPrice, $item['quantity']),
+                'needs_approval' => $cost !== null && PriceGuard::isBelowCost($quote->unitPrice * $item['quantity'], $cost),
+                'purchase_price' => $paid === null ? null : intdiv(2 * $paid + $item['quantity'], 2 * $item['quantity']),
+                'previous_price' => $last?->unit_price,
+                'previous_at' => $last?->updated_at,
+                'discount_options' => $this->pricing->discountOptions($product, $customer),
             ];
         });
     }

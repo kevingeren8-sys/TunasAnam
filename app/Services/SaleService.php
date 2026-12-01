@@ -23,10 +23,13 @@ class SaleService
      *
      * @param  array{customer_id?: ?int, rounded?: bool, items: array<int, array{quantity: int, discount?: ?int, price?: ?int}>}  $cart
      *
+     * With $credit (bayar sebagian / tempo, customers only) the amount paid may be lower than the total, even 0;
+     * the rest stays on the sale as balance (piutang). Omzet and PPN still count on the sale date.
+     *
      * @throws ValidationException when the cart is empty, stock is short, payment is too low,
      *                             or a cashier's price needs an admin's approval (see PriceGuard)
      */
-    public function checkout(User $cashier, array $cart, int $paid): Sale
+    public function checkout(User $cashier, array $cart, int $paid, bool $credit = false): Sale
     {
         $items = array_filter($cart['items'] ?? [], fn (array $item) => $item['quantity'] > 0);
 
@@ -34,10 +37,15 @@ class SaleService
             throw ValidationException::withMessages(['cart' => 'Keranjang masih kosong.']);
         }
 
-        $customer = isset($cart['customer_id']) ? Customer::find($cart['customer_id']) : null;
+        $customer = isset($cart['customer_id']) ? Customer::with('categoryDiscounts.category')->find($cart['customer_id']) : null;
+
+        // Prices at the till are set by the admin: a cashier sells at the automatic price only.
+        if (! $cashier->isAdmin()) {
+            $items = array_map(fn (array $item) => ['quantity' => $item['quantity']], $items);
+        }
         $rounded = (bool) ($cart['rounded'] ?? false);
 
-        return DB::transaction(function () use ($cashier, $items, $paid, $customer, $rounded) {
+        return DB::transaction(function () use ($cashier, $items, $paid, $credit, $customer, $rounded) {
             $products = Product::whereIn('id', array_keys($items))
                 ->orderBy('id')
                 ->lockForUpdate()
@@ -79,9 +87,15 @@ class SaleService
 
             $total = $lines->sum(fn ($line) => $line->quote->unitPrice * $line->quantity);
 
-            if ($paid < $total) {
+            if ($paid < $total && ! $credit) {
                 throw ValidationException::withMessages(['paid' => 'Uang dibayar kurang dari total belanja.']);
             }
+
+            if ($paid < $total && ! $customer) {
+                throw ValidationException::withMessages(['paid' => 'Bayar tempo hanya untuk customer. Pembeli umum harus bayar lunas.']);
+            }
+
+            $received = min($paid, $total);
 
             $rate = (int) config('pos.ppn_rate');
             $dpp = intdiv(2 * $total * 100 + (100 + $rate), 2 * (100 + $rate));
@@ -93,9 +107,14 @@ class SaleService
                 'dpp' => $dpp,
                 'tax_amount' => $total - $dpp,
                 'paid' => $paid,
-                'change' => $paid - $total,
+                'change' => $paid - $received,
+                'balance' => $total - $received,
                 'status' => SaleStatus::Completed,
             ]);
+
+            if ($received > 0) {
+                $sale->payments()->create(['user_id' => $cashier->id, 'amount' => $received, 'paid_at' => now()]);
+            }
 
             $sale->update(['invoice_number' => sprintf('INV-%s-%05d', now()->format('Ymd'), $sale->id)]);
 
@@ -125,7 +144,8 @@ class SaleService
     }
 
     /**
-     * Marks a completed sale as voided and returns its items to stock.
+     * Marks a completed sale as voided and returns its items to stock. It leaves the receivables;
+     * payments already received stay recorded so the shop knows what to give back.
      */
     public function void(Sale $sale, User $admin, ?string $reason = null): Sale
     {
@@ -141,6 +161,7 @@ class SaleService
                 'voided_at' => now(),
                 'voided_by' => $admin->getKey(),
                 'void_reason' => $reason,
+                'balance' => 0,
             ])->save();
 
             foreach ($locked->items()->with('product')->get() as $item) {

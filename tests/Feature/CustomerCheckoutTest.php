@@ -23,7 +23,7 @@ class CustomerCheckoutTest extends TestCase
         parent::setUp();
 
         $this->kampas = Product::factory()->withStock(50)->create(['het' => 76000, 'general_discount_bp' => 2500]);
-        $this->bengkel = Customer::factory()->create(['name' => 'Bengkel Jaya', 'default_discount_bp' => 4000]);
+        $this->bengkel = Customer::factory()->withDiscount(4000)->create(['name' => 'Bengkel Jaya']);
     }
 
     private function buy(User $user, ?Customer $customer, array $line = [], int $quantity = 1): Sale
@@ -53,11 +53,11 @@ class CustomerCheckoutTest extends TestCase
         $this->assertDatabaseCount('customer_prices', 0);
     }
 
-    public function test_customer_sale_saves_price_and_next_sale_reuses_it(): void
+    public function test_admin_price_is_saved_and_cashier_reuses_it_next_time(): void
     {
         $cashier = User::factory()->cashier()->create();
 
-        $first = $this->buy($cashier, $this->bengkel, ['discount' => 4500]);
+        $first = $this->buy(User::factory()->admin()->create(), $this->bengkel, ['discount' => 4500]);
         $this->assertSame($this->bengkel->id, $first->customer_id);
         $this->assertSame(41800, $first->items()->firstOrFail()->unit_price);
         $this->assertDatabaseHas('customer_prices', [
@@ -77,7 +77,7 @@ class CustomerCheckoutTest extends TestCase
     public function test_price_follows_het_increase(): void
     {
         $cashier = User::factory()->cashier()->create();
-        $this->buy($cashier, $this->bengkel, ['discount' => 4500]);
+        $this->buy(User::factory()->admin()->create(), $this->bengkel, ['discount' => 4500]);
 
         $this->kampas->update(['het' => 80000]);
 
@@ -102,9 +102,30 @@ class CustomerCheckoutTest extends TestCase
         $this->assertDatabaseHas('customer_prices', ['customer_id' => $this->bengkel->id, 'unit_price' => 42250, 'discount_bp' => null]);
     }
 
-    public function test_cashier_can_type_own_discount_with_decimals(): void
+    public function test_cashier_cannot_pick_a_discount(): void
     {
-        $sale = $this->buy(User::factory()->cashier()->create(), $this->bengkel, ['discount' => 'custom', 'discount_custom' => '37,5']);
+        $this->actingAs(User::factory()->cashier()->create())
+            ->post('/pos/cart', ['product_id' => $this->kampas->id]);
+
+        $this->patch("/pos/cart/{$this->kampas->id}", ['quantity' => 1, 'discount' => 4500])->assertForbidden();
+        $this->patch("/pos/cart/{$this->kampas->id}", ['quantity' => 3, 'discount' => ''])->assertSessionHasNoErrors();
+        $this->assertSame(3, session('pos.cart')['items'][$this->kampas->id]['quantity']);
+    }
+
+    public function test_cashier_checkout_ignores_discounts_left_in_the_cart(): void
+    {
+        $cashier = User::factory()->cashier()->create();
+        $this->actingAs($cashier)->withSession(['pos.cart' => [
+            'customer_id' => $this->bengkel->id, 'rounded' => false,
+            'items' => [$this->kampas->id => ['quantity' => 1, 'discount' => 9000, 'price' => 1000]],
+        ]])->post('/pos/checkout', ['paid' => 100000])->assertSessionHasNoErrors();
+
+        $this->assertSame(45600, Sale::firstOrFail()->items()->firstOrFail()->unit_price);
+    }
+
+    public function test_admin_can_type_discount_with_decimals(): void
+    {
+        $sale = $this->buy(User::factory()->admin()->create(), $this->bengkel, ['discount' => 'custom', 'discount_custom' => '37,5']);
 
         $item = $sale->items()->firstOrFail();
         $this->assertSame(3750, $item->discount_bp);
@@ -114,7 +135,7 @@ class CustomerCheckoutTest extends TestCase
 
     public function test_invalid_typed_discount_is_rejected(): void
     {
-        $this->actingAs(User::factory()->cashier()->create())
+        $this->actingAs(User::factory()->admin()->create())
             ->post('/pos/cart', ['product_id' => $this->kampas->id]);
 
         $this->patch("/pos/cart/{$this->kampas->id}", ['quantity' => 1, 'discount' => 'custom', 'discount_custom' => 'abc'])
@@ -127,7 +148,7 @@ class CustomerCheckoutTest extends TestCase
 
     public function test_switching_to_general_drops_customer_discount(): void
     {
-        $this->actingAs(User::factory()->cashier()->create())
+        $this->actingAs(User::factory()->admin()->create())
             ->patch('/pos/customer', ['customer_id' => $this->bengkel->id]);
         $this->post('/pos/cart', ['product_id' => $this->kampas->id]);
         $this->patch("/pos/cart/{$this->kampas->id}", ['quantity' => 1, 'discount' => 4200]);
@@ -141,7 +162,7 @@ class CustomerCheckoutTest extends TestCase
     {
         $product = Product::factory()->withStock(10)->create(['het' => 37500, 'general_discount_bp' => 0]);
 
-        $this->actingAs(User::factory()->cashier()->create())
+        $this->actingAs(User::factory()->admin()->create())
             ->patch('/pos/customer', ['customer_id' => $this->bengkel->id]);
         $this->post('/pos/cart', ['product_id' => $product->id, 'quantity' => 2]);
         $this->patch("/pos/cart/{$product->id}", ['quantity' => 2, 'discount' => 4500]);

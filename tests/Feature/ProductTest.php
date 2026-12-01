@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\User;
@@ -20,6 +21,7 @@ class ProductTest extends TestCase
         $this->actingAs($admin)->post('/products', [
             'sku' => '00123',
             'name' => 'Evalube 4T Runner 0.8',
+            'category_id' => Category::where('name', 'Oli')->value('id'),
             'het' => '76.000',
             'initial_stock' => 600,
             'initial_cost' => '40.000',
@@ -27,6 +29,7 @@ class ProductTest extends TestCase
 
         $product = Product::where('sku', '00123')->firstOrFail();
         $this->assertSame('Evalube 4T Runner 0.8', $product->name);
+        $this->assertSame('Oli', $product->category->name);
         $this->assertNull($product->het);
         $this->assertNull($product->generalPrice());
         $this->assertSame(0, $product->stock);
@@ -57,14 +60,15 @@ class ProductTest extends TestCase
         $admin = User::factory()->admin()->create();
         $product = Product::factory()->create(['sku' => 'A1', 'het' => null]);
 
-        $this->actingAs($admin)->put("/products/{$product->id}", ['sku' => 'A1', 'name' => 'Gula', 'het' => ''])
+        $category = $product->category_id;
+        $this->actingAs($admin)->put("/products/{$product->id}", ['sku' => 'A1', 'name' => 'Gula', 'het' => '', 'category_id' => $category])
             ->assertSessionHasNoErrors();
         $this->assertNull($product->refresh()->het);
 
-        $this->put("/products/{$product->id}", ['sku' => 'A1', 'name' => 'Gula', 'het' => '15.000'])->assertSessionHasNoErrors();
+        $this->put("/products/{$product->id}", ['sku' => 'A1', 'name' => 'Gula', 'het' => '15.000', 'category_id' => $category])->assertSessionHasNoErrors();
         $this->assertSame(15000, $product->refresh()->het);
 
-        $this->put("/products/{$product->id}", ['sku' => 'A1', 'name' => 'Gula', 'het' => ''])->assertSessionHasErrors('het');
+        $this->put("/products/{$product->id}", ['sku' => 'A1', 'name' => 'Gula', 'het' => '', 'category_id' => $category])->assertSessionHasErrors('het');
     }
 
     public function test_sku_must_be_unique(): void
@@ -76,20 +80,30 @@ class ProductTest extends TestCase
             ->assertSessionHasErrors('sku');
     }
 
-    public function test_admin_sets_selling_discount_separately(): void
+    public function test_admin_sets_general_price_as_pricelist_discount_or_rupiah_cut(): void
     {
         $product = Product::factory()->create(['het' => 80000]);
         $admin = User::factory()->admin()->create();
 
-        $this->actingAs($admin)->put("/products/{$product->id}/selling-price", ['general_discount_bp' => '2500'])->assertRedirect();
+        $this->actingAs($admin)->put("/products/{$product->id}/selling-price", ['mode' => 'discount', 'general_discount_bp' => '2500'])->assertRedirect();
         $this->assertSame(60000, $product->fresh()->generalPrice());
 
-        $this->put("/products/{$product->id}/selling-price", ['general_discount_bp' => 'custom', 'general_discount_bp_custom' => '27,5'])->assertRedirect();
+        $this->put("/products/{$product->id}/selling-price", ['mode' => 'discount', 'general_discount_bp' => 'custom', 'general_discount_bp_custom' => '27,5'])->assertRedirect();
         $this->assertSame(2750, $product->fresh()->general_discount_bp);
         $this->assertSame(58000, $product->fresh()->generalPrice());
 
+        $this->put("/products/{$product->id}/selling-price", ['mode' => 'cut', 'general_price_cut' => '10.000'])->assertSessionHasNoErrors();
+        $this->assertSame(70000, $product->fresh()->generalPrice());
+        $this->assertSame('−Rp 10.000', $product->fresh()->generalPriceRule());
+
+        $this->put("/products/{$product->id}/selling-price", ['mode' => 'cut', 'general_price_cut' => '80.000'])->assertSessionHasErrors('general_price_cut');
+
+        $this->put("/products/{$product->id}/selling-price", ['mode' => 'list'])->assertSessionHasNoErrors();
+        $this->assertSame(80000, $product->fresh()->generalPrice());
+        $this->assertNull($product->fresh()->general_price_cut);
+
         $this->actingAs(User::factory()->cashier()->create())
-            ->put("/products/{$product->id}/selling-price", ['general_discount_bp' => '0'])->assertForbidden();
+            ->put("/products/{$product->id}/selling-price", ['mode' => 'list'])->assertForbidden();
     }
 
     public function test_product_page_shows_last_purchase(): void
@@ -121,6 +135,7 @@ class ProductTest extends TestCase
             'sku' => $product->sku,
             'name' => 'Nama baru',
             'het' => 9000,
+            'category_id' => $product->category_id,
             'stock' => 999,
         ])->assertRedirect();
 

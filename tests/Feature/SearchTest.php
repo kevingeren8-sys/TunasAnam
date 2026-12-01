@@ -46,13 +46,13 @@ class SearchTest extends TestCase
 
     public function test_cashier_can_search_customers(): void
     {
-        Customer::factory()->create(['name' => 'Bengkel Jaya Motor', 'default_discount_bp' => 4350, 'phone' => null]);
+        Customer::factory()->withDiscount(4350)->create(['name' => 'Bengkel Jaya Motor', 'phone' => null]);
 
         $this->actingAs(User::factory()->cashier()->create())
             ->getJson('/search/customers?q=jaya')
             ->assertOk()
             ->assertJsonPath('results.0.label', 'Bengkel Jaya Motor')
-            ->assertJsonPath('results.0.detail', 'diskon 43,5%');
+            ->assertJsonPath('results.0.detail', 'Aftermarket 43,5%');
     }
 
     public function test_guest_cannot_search(): void

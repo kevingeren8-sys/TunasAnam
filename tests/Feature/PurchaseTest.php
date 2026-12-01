@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\StockMovementType;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\Supplier;
@@ -33,6 +34,11 @@ class PurchaseTest extends TestCase
         $this->supplier = Supplier::factory()->create();
         $this->kampas = Product::factory()->create(['name' => 'Kampas Rem']);
         $this->oli = Product::factory()->create(['name' => 'Oli Mesin']);
+    }
+
+    private function aftermarket(): int
+    {
+        return Category::where('name', 'Aftermarket')->value('id');
     }
 
     /** @param array<string, mixed> $overrides */
@@ -198,7 +204,7 @@ class PurchaseTest extends TestCase
         $this->postPurchase([
             'tax_mode' => 'inclusive',
             'items' => [
-                ['new' => '1', 'new_sku' => ' 00777 ', 'new_name' => 'Evalube 4T Runner 0.8', 'quantity' => 24, 'het' => '76.000', 'supplier_discount' => '32,5'],
+                ['new' => '1', 'new_category_id' => $this->aftermarket(), 'new_sku' => ' 00777 ', 'new_name' => 'Evalube 4T Runner 0.8', 'quantity' => 24, 'het' => '76.000', 'supplier_discount' => '32,5'],
                 ['product_id' => $this->kampas->id, 'quantity' => 2, 'unit_price' => '12.000'],
             ],
         ])->assertSessionHasNoErrors()->assertSessionHas('success', fn ($message) => str_contains($message, 'Produk baru: Evalube 4T Runner 0.8'));
@@ -219,11 +225,11 @@ class PurchaseTest extends TestCase
         $this->kampas->update(['sku' => 'KMP-1']);
 
         $this->postPurchase(['items' => [
-            ['new' => '1', 'new_sku' => '', 'new_name' => 'Tanpa SKU', 'quantity' => 1, 'unit_price' => '1.000'],
-            ['new' => '1', 'new_sku' => 'kmp-1', 'new_name' => 'Kampas lagi', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
-            ['new' => '1', 'new_sku' => 'N-1', 'new_name' => 'Baru', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
-            ['new' => '1', 'new_sku' => 'n-1', 'new_name' => 'Baru dobel', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
-            ['new' => '1', 'new_sku' => 'N-5', 'new_name' => '', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
+            ['new' => '1', 'new_category_id' => $this->aftermarket(), 'new_sku' => '', 'new_name' => 'Tanpa SKU', 'quantity' => 1, 'unit_price' => '1.000'],
+            ['new' => '1', 'new_category_id' => $this->aftermarket(), 'new_sku' => 'kmp-1', 'new_name' => 'Kampas lagi', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
+            ['new' => '1', 'new_category_id' => $this->aftermarket(), 'new_sku' => 'N-1', 'new_name' => 'Baru', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
+            ['new' => '1', 'new_category_id' => $this->aftermarket(), 'new_sku' => 'n-1', 'new_name' => 'Baru dobel', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
+            ['new' => '1', 'new_category_id' => $this->aftermarket(), 'new_sku' => 'N-5', 'new_name' => '', 'quantity' => 1, 'het' => 2000, 'unit_price' => '1.000'],
         ]])->assertSessionHasErrors([
             'items.0.new_sku', 'items.0.het', 'items.1.new_sku', 'items.2.new_sku', 'items.3.new_sku', 'items.4.new_name',
         ]);
@@ -260,7 +266,7 @@ class PurchaseTest extends TestCase
                 'invoice_date' => now()->toDateString(),
                 'tax_mode' => 'none',
                 'items' => [
-                    ['product_id' => null, 'new_product' => ['sku' => 'NEW-9', 'name' => 'Baru'], 'quantity' => 1, 'het' => 5000, 'unit_price' => 3000],
+                    ['product_id' => null, 'new_product' => ['sku' => 'NEW-9', 'name' => 'Baru', 'category_id' => $this->aftermarket()], 'quantity' => 1, 'het' => 5000, 'unit_price' => 3000],
                     ['product_id' => $this->kampas->id, 'quantity' => 1, 'unit_price' => 3000],
                 ],
             ], $this->admin);

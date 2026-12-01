@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
+use App\Models\Category;
 use App\Models\Product;
 use App\Services\ProductService;
 use Illuminate\Http\RedirectResponse;
@@ -15,14 +16,17 @@ class ProductController extends Controller
     public function index(Request $request): View
     {
         return view('products.index', [
-            'products' => Product::search($request->query('q'))->orderBy('name')->paginate(20)->withQueryString(),
+            'products' => Product::search($request->query('q'))
+                ->when($request->integer('category_id'), fn ($query, $id) => $query->where('category_id', $id))
+                ->orderBy('name')->paginate(20)->withQueryString(),
             'search' => $request->query('q'),
+            'categories' => Category::ordered()->get(),
         ]);
     }
 
     public function create(): View
     {
-        return view('products.create');
+        return view('products.create', ['categories' => Category::ordered()->get()]);
     }
 
     public function store(StoreProductRequest $request, ProductService $products): RedirectResponse
@@ -37,7 +41,7 @@ class ProductController extends Controller
     {
         return view('products.show', [
             'product' => $product,
-            'lastPurchase' => $product->purchaseItems()->with('purchase.supplier')->latest('id')->first(),
+            'lastPurchase' => $product->purchaseItems()->whereHas('purchase', fn ($purchase) => $purchase->active())->with('purchase.supplier')->latest('id')->first(),
             'batches' => $product->stockBatches()
                 ->where('remaining', '>', 0)
                 ->with('purchaseItem.purchase.supplier')
@@ -50,7 +54,7 @@ class ProductController extends Controller
 
     public function edit(Product $product): View
     {
-        return view('products.edit', ['product' => $product]);
+        return view('products.edit', ['product' => $product, 'categories' => Category::ordered()->get()]);
     }
 
     public function update(UpdateProductRequest $request, Product $product): RedirectResponse

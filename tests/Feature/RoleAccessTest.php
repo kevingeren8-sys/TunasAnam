@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Sale;
@@ -39,6 +40,14 @@ class RoleAccessTest extends TestCase
             'purchase show' => ['GET', '/purchases/{purchase}'],
             'input vat report' => ['GET', '/reports/input-vat'],
             'adjust form' => ['GET', '/products/{product}/adjust'],
+            'low stock' => ['GET', '/stock/low'],
+            'minimum stock settings' => ['GET', '/stock/minimum'],
+            'product analysis' => ['GET', '/reports/products'],
+            'categories index' => ['GET', '/categories'],
+            'category create' => ['GET', '/categories/create'],
+            'category edit' => ['GET', '/categories/{category}/edit'],
+            'payables index' => ['GET', '/payables'],
+            'payables supplier' => ['GET', '/payables/{supplier}'],
         ];
     }
 
@@ -55,6 +64,11 @@ class RoleAccessTest extends TestCase
             'store supplier' => ['POST', '/suppliers'],
             'update supplier' => ['PUT', '/suppliers/{supplier}'],
             'store purchase' => ['POST', '/purchases'],
+            'cancel purchase' => ['POST', '/purchases/{purchase}/cancel'],
+            'pay supplier' => ['POST', '/purchases/{purchase}/payments'],
+            'update minimum stock' => ['PUT', '/stock/minimum'],
+            'store category' => ['POST', '/categories'],
+            'update category' => ['PUT', '/categories/{category}'],
             'adjust' => ['POST', '/products/{product}/adjust'],
             'update selling price' => ['PUT', '/products/{product}/selling-price'],
             'void sale' => ['POST', '/sales/{sale}/void'],
@@ -136,6 +150,9 @@ class RoleAccessTest extends TestCase
         }
         if (str_contains($uri, '{customer}')) {
             $replacements['{customer}'] = Customer::factory()->create()->id;
+        }
+        if (str_contains($uri, '{category}')) {
+            $replacements['{category}'] = Category::firstOrFail()->id;
         }
         if (str_contains($uri, '{supplier}')) {
             $replacements['{supplier}'] = Supplier::factory()->create()->id;

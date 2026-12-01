@@ -9,6 +9,7 @@ enum StockMovementType: string
     case Sale = 'sale';
     case Void = 'void';
     case Adjustment = 'adjustment';
+    case PurchaseCancel = 'purchase_cancel';
 
     public function label(): string
     {
@@ -18,6 +19,7 @@ enum StockMovementType: string
             self::Sale => 'Penjualan',
             self::Void => 'Void penjualan',
             self::Adjustment => 'Penyesuaian',
+            self::PurchaseCancel => 'Batal barang masuk',
         };
     }
 }

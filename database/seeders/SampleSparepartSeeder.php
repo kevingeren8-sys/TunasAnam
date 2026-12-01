@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\Role;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Purchase;
@@ -18,35 +19,35 @@ use Illuminate\Database\Seeder;
  */
 class SampleSparepartSeeder extends Seeder
 {
-    /** @var list<array{string, string, int, int}> [sku, name, HET, general discount in basis points] */
+    /** @var list<array{string, string, int, int, string}> [sku, name, HET (net price for oli/aki), general discount in basis points, category] */
     private const PRODUCTS = [
-        ['06455-K59-A71', 'Kampas Rem Depan Beat/Vario', 76000, 2500],
-        ['06430-KVB-T01', 'Kampas Rem Belakang Vario', 70000, 2500],
-        ['08232-M99-K0LN0', 'Oli MPX-1 0.8L', 88000, 0],
-        ['08233-2MB-K0LN0', 'Oli MPX-2 0.8L', 85000, 0],
-        ['31916-KRM-841', 'Busi NGK CPR9EA-9', 33000, 3000],
-        ['17210-K44-V00', 'Filter Udara Beat FI', 90000, 2500],
-        ['23100-K36-J01', 'V-Belt Vario 125', 215000, 3000],
-        ['22535-GGC-900', 'Roller Set Vario', 98000, 3000],
-        ['06401-KWN-900', 'Rantai Set Supra X 125', 420000, 3500],
-        ['33450-KVB-901', 'Lampu Sein Depan Vario', 48000, 0],
-        ['91001-KZR-601', 'Bearing Roda Depan 6301', 43000, 2500],
-        ['44711-KVB-901', 'Ban Luar 80/90-14 Tubeless', 350000, 0],
-        ['31500-K59-A11', 'Aki GTZ5S Kering', 400000, 0],
-        ['53165-KVB-900', 'Grip Handle Set', 37000, 0],
-        ['0001-SEAL-FORK', 'Seal Shock Depan', 52000, 0],
+        ['06455-K59-A71', 'Kampas Rem Depan Beat/Vario', 76000, 2500, 'Aftermarket'],
+        ['06430-KVB-T01', 'Kampas Rem Belakang Vario', 70000, 2500, 'Aftermarket'],
+        ['08232-M99-K0LN0', 'Oli MPX-1 0.8L', 58000, 0, 'Oli'],
+        ['08233-2MB-K0LN0', 'Oli MPX-2 0.8L', 56000, 0, 'Oli'],
+        ['31916-KRM-841', 'Busi NGK CPR9EA-9', 33000, 3000, 'Aftermarket'],
+        ['17210-K44-V00', 'Filter Udara Beat FI', 90000, 0, 'Genuine'],
+        ['23100-K36-J01', 'V-Belt Vario 125', 215000, 0, 'Genuine'],
+        ['22535-GGC-900', 'Roller Set Vario', 98000, 3000, 'Aftermarket'],
+        ['06401-KWN-900', 'Rantai Set Supra X 125', 420000, 3500, 'Aftermarket'],
+        ['33450-KVB-901', 'Lampu Sein Depan Vario', 48000, 0, 'Aftermarket'],
+        ['91001-KZR-601', 'Bearing Roda Depan 6301', 43000, 2500, 'Aftermarket'],
+        ['44711-KVB-901', 'Ban Luar 80/90-14 Tubeless', 350000, 1500, 'Ban'],
+        ['31500-K59-A11', 'Aki GTZ5S Kering', 265000, 0, 'Aki'],
+        ['53165-KVB-900', 'Grip Handle Set', 37000, 0, 'Aftermarket'],
+        ['0001-SEAL-FORK', 'Seal Shock Depan', 52000, 0, 'Aftermarket'],
     ];
 
-    /** @var list<array{string, string, int}> [name, phone, default discount in basis points] */
+    /** @var list<array{string, string, array<string, int>}> [name, phone, discount per category in basis points] */
     private const CUSTOMERS = [
-        ['Bengkel Jaya Motor', '081300000001', 4000],
-        ['Toko Sinar Part', '081300000002', 4500],
+        ['Bengkel Jaya Motor', '081300000001', ['Aftermarket' => 4000, 'Genuine' => 1000, 'Ban' => 2500]],
+        ['Toko Sinar Part', '081300000002', ['Aftermarket' => 4500, 'Genuine' => 1500, 'Ban' => 3000]],
     ];
 
     private const SUPPLIERS = [
-        ['CV Sumber Jaya Motor', '081234500001', '01.111.222.3-401.000'],
-        ['UD Maju Parts', '081234500002', null],
-        ['PT Mitra Sparepart Nusantara', '081234500003', '02.333.444.5-402.000'],
+        ['CV Sumber Jaya Motor', '081234500001'],
+        ['UD Maju Parts', '081234500002'],
+        ['PT Mitra Sparepart Nusantara', '081234500003'],
     ];
 
     /**
@@ -79,17 +80,24 @@ class SampleSparepartSeeder extends Seeder
             return;
         }
 
-        foreach (self::PRODUCTS as [$sku, $name, $het, $discount]) {
-            Product::firstOrCreate(['sku' => $sku], ['name' => $name, 'het' => $het, 'general_discount_bp' => $discount]);
+        $categories = Category::pluck('id', 'name');
+
+        foreach (self::PRODUCTS as [$sku, $name, $het, $discount, $category]) {
+            Product::firstOrCreate(['sku' => $sku], [
+                'name' => $name, 'het' => $het, 'general_discount_bp' => $discount, 'category_id' => $categories[$category],
+            ]);
         }
 
-        foreach (self::CUSTOMERS as [$name, $phone, $discount]) {
-            Customer::firstOrCreate(['name' => $name], ['phone' => $phone, 'default_discount_bp' => $discount]);
+        foreach (self::CUSTOMERS as [$name, $phone, $discounts]) {
+            $customer = Customer::firstOrCreate(['name' => $name], ['phone' => $phone]);
+            foreach ($discounts as $category => $discount) {
+                $customer->categoryDiscounts()->firstOrCreate(['category_id' => $categories[$category]], ['discount_bp' => $discount]);
+            }
         }
 
         $suppliers = collect(self::SUPPLIERS)->map(fn (array $s) => Supplier::firstOrCreate(
             ['name' => $s[0]],
-            ['phone' => $s[1], 'npwp' => $s[2]],
+            ['phone' => $s[1]],
         ));
 
         $created = 0;
