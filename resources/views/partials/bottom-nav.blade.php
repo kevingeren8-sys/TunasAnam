@@ -14,17 +14,17 @@
     <a href="{{ route($item['route']) }}" @class(['active' => request()->routeIs($item['active'])])
       @if (request()->routeIs($item['active'])) aria-current="page" @endif>
       @if ($item['main'] ?? false)
-        <span class="tf-bottom-nav-main"><i class="icon-base ti {{ $item['icon'] }}"></i></span>
+        <span class="tf-bottom-nav-main"><i class="icon-base ti {{ $item['icon'] }}" aria-hidden="true"></i></span>
       @else
-        <i class="icon-base ti {{ $item['icon'] }}"></i>
+        <i class="icon-base ti {{ $item['icon'] }}" aria-hidden="true"></i>
       @endif
       <span>{{ $item['label'] }}</span>
     </a>
   @endforeach
   @if ($isAdmin)
-    <a href="javascript:void(0)" class="layout-menu-toggle">
-      <i class="icon-base ti tabler-menu-2"></i>
+    <button type="button" class="layout-menu-toggle">
+      <i class="icon-base ti tabler-menu-2" aria-hidden="true"></i>
       <span>Menu</span>
-    </a>
+    </button>
   @endif
 </nav>

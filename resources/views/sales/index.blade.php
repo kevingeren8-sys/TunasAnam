@@ -20,17 +20,17 @@
     @endif
     <div class="card-header">
       <form method="GET" class="row g-2">
-        <div class="col-sm-3">
+        <div class="col-12 col-xl-4">
           <input type="search" name="q" value="{{ request('q') }}" class="form-control"
             placeholder="No. struk atau nama pembeli…" aria-label="Cari penjualan" />
           @if ($filteredCustomer)
             <input type="hidden" name="customer_id" value="{{ $filteredCustomer->id }}" />
           @endif
         </div>
-        <div class="col-sm-3">
+        <div class="col-sm-6 col-md-4 col-xl-2">
           <input type="date" name="date" value="{{ request('date') }}" class="form-control" aria-label="Tanggal" />
         </div>
-        <div class="col-sm-3">
+        <div class="col-sm-6 col-md-4 col-xl-2">
           <select name="status" class="form-select" aria-label="Status">
             <option value="">Semua status</option>
             @foreach ($statuses as $status)
@@ -38,7 +38,7 @@
             @endforeach
           </select>
         </div>
-        <div class="col-sm-3 d-flex flex-wrap gap-2 align-items-center">
+        <div class="col-12 col-md-4 col-xl-4 d-flex flex-wrap gap-2 align-items-center">
           <div class="form-check mb-0">
             <input class="form-check-input" type="checkbox" name="unpaid" value="1" id="unpaid" @checked(request()->boolean('unpaid')) />
             <label class="form-check-label" for="unpaid">Belum lunas</label>
@@ -49,7 +49,7 @@
       </form>
     </div>
     <div class="table-responsive">
-      <table class="table">
+      <table class="table tf-stack-md">
         <thead>
           <tr>
             <th>No. struk</th>
@@ -66,15 +66,17 @@
         <tbody>
           @forelse ($sales as $sale)
             <tr>
-              <td><a href="{{ route('sales.show', $sale) }}" class="fw-medium">{{ $sale->invoice_number }}</a></td>
-              <td class="text-nowrap">{{ $sale->created_at->format('d/m/Y H:i') }}</td>
-              <td>{{ $sale->customer?->name ?? 'Umum' }}</td>
+              <td class="tf-stack-full tf-stack-early" data-label="No. struk">
+                <a href="{{ route('sales.show', $sale) }}" class="fw-medium text-nowrap">{{ $sale->invoice_number }}</a>
+              </td>
+              <td class="text-nowrap" data-label="Waktu">{{ $sale->created_at->format('d/m/Y H:i') }}</td>
+              <td data-label="Pembeli">{{ $sale->customer?->name ?? 'Umum' }}</td>
               @if (auth()->user()->isAdmin())
-                <td>{{ $sale->user->username }}</td>
+                <td data-label="Kasir">{{ $sale->user->username }}</td>
               @endif
-              <td class="text-end">{{ $sale->items_count }}</td>
-              <td class="text-end"><x-rupiah :amount="$sale->total" /></td>
-              <td class="text-nowrap">
+              <td class="text-end" data-label="Item">{{ $sale->items_count }}</td>
+              <td class="text-end tf-stack-early fw-medium text-heading" data-label="Total"><x-rupiah :amount="$sale->total" /></td>
+              <td class="text-md-nowrap tf-stack-early" data-label="Status">
                 <span class="badge bg-label-{{ $sale->status->badgeColor() }}">{{ $sale->status->label() }}</span>
                 @if ($sale->isOutstanding())
                   <span class="badge bg-label-warning">Sisa <x-rupiah :amount="$sale->balance" /></span>
@@ -83,7 +85,7 @@
             </tr>
           @empty
             <tr>
-              <td colspan="7" class="text-center text-body-secondary py-6">Belum ada penjualan.</td>
+              <td colspan="7" class="text-center text-body-secondary py-6 tf-stack-full">Belum ada penjualan.</td>
             </tr>
           @endforelse
         </tbody>

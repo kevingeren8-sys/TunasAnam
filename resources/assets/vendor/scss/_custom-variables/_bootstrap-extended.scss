@@ -12,6 +12,16 @@
 $primary: #534ab7;
 $body-bg: #f6f5fb;
 
+// Readable text (WCAG AA, at least 4.5:1 on white cards, on $body-bg and on the pale "bg-label-*" badge tints).
+// Vuexy's defaults were too pale for small text in a bright shop: secondary grey 2.3:1, red 3.3:1, green 2.2:1,
+// orange 2.0:1, grey badges 3.2:1.
+$body-color: #595564;
+$body-secondary-color: #706e79;
+$secondary: #656773;
+$danger: #bf2626;
+$success: #13753a;
+$warning: #9c5207;
+
 $font-family-sans-serif:
   "Plus Jakarta Sans",
   -apple-system,

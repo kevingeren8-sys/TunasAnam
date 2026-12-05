@@ -187,7 +187,7 @@
       </div>
     @else
       <div class="table-responsive">
-        <table class="table">
+        <table class="table tf-stack-md">
           <thead>
             <tr>
               <th>Asal barang</th>
@@ -203,25 +203,25 @@
             @foreach ($bySource as $key => $group)
               @continue($key === 'other' && $group->omzet === 0 && $group->hpp === 0)
               <tr>
-                <td class="text-heading">{{ $group->label }}</td>
-                <td class="text-end text-nowrap">{{ Rupiah::format($group->omzet) }}</td>
-                <td class="text-end text-nowrap">{{ Rupiah::format($group->dpp) }}</td>
-                <td class="text-end text-nowrap">{{ Rupiah::format($group->tax) }}</td>
-                <td class="text-end text-nowrap">{{ Rupiah::format($group->hpp) }}</td>
-                <td class="text-end text-nowrap fw-medium {{ $group->profit < 0 ? 'text-danger' : 'text-heading' }}">{{ Rupiah::format($group->profit) }}</td>
-                <td class="text-end text-nowrap">{{ $group->margin !== null ? number_format($group->margin, 1, ',', '.').'%' : '-' }}</td>
+                <td class="text-heading tf-stack-full" data-label="Asal barang">{{ $group->label }}</td>
+                <td class="text-end text-nowrap" data-label="Omzet (termasuk PPN)">{{ Rupiah::format($group->omzet) }}</td>
+                <td class="text-end text-nowrap" data-label="Tanpa PPN (DPP)">{{ Rupiah::format($group->dpp) }}</td>
+                <td class="text-end text-nowrap" data-label="PPN keluaran">{{ Rupiah::format($group->tax) }}</td>
+                <td class="text-end text-nowrap" data-label="Modal tanpa PPN">{{ Rupiah::format($group->hpp) }}</td>
+                <td class="text-end text-nowrap fw-medium {{ $group->profit < 0 ? 'text-danger' : 'text-heading' }}" data-label="Laba setelah PPN">{{ Rupiah::format($group->profit) }}</td>
+                <td class="text-end text-nowrap" data-label="Margin">{{ $group->margin !== null ? number_format($group->margin, 1, ',', '.').'%' : '-' }}</td>
               </tr>
             @endforeach
           </tbody>
           <tfoot>
             <tr class="fw-medium">
-              <td>Total</td>
-              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->omzet) }}</td>
-              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->dpp) }}</td>
-              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->tax) }}</td>
-              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->hpp) }}</td>
-              <td class="text-end text-nowrap">{{ Rupiah::format($monthSummary->profit) }}</td>
-              <td class="text-end text-nowrap">{{ $monthSummary->margin !== null ? number_format($monthSummary->margin, 1, ',', '.').'%' : '-' }}</td>
+              <td class="tf-stack-full" data-label="Asal barang">Total</td>
+              <td class="text-end text-nowrap" data-label="Omzet (termasuk PPN)">{{ Rupiah::format($monthSummary->omzet) }}</td>
+              <td class="text-end text-nowrap" data-label="Tanpa PPN (DPP)">{{ Rupiah::format($monthSummary->dpp) }}</td>
+              <td class="text-end text-nowrap" data-label="PPN keluaran">{{ Rupiah::format($monthSummary->tax) }}</td>
+              <td class="text-end text-nowrap" data-label="Modal tanpa PPN">{{ Rupiah::format($monthSummary->hpp) }}</td>
+              <td class="text-end text-nowrap" data-label="Laba setelah PPN">{{ Rupiah::format($monthSummary->profit) }}</td>
+              <td class="text-end text-nowrap" data-label="Margin">{{ $monthSummary->margin !== null ? number_format($monthSummary->margin, 1, ',', '.').'%' : '-' }}</td>
             </tr>
           </tfoot>
         </table>

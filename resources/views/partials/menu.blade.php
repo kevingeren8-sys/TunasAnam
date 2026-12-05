@@ -38,9 +38,11 @@
       <span class="app-brand-text demo menu-text fw-bold ms-3">{{ config('app.name') }}</span>
     </a>
 
-    <a href="javascript:void(0);" class="layout-menu-toggle menu-link text-large ms-auto">
-      <i class="icon-base ti menu-toggle-icon d-none d-xl-block"></i>
-      <i class="icon-base ti tabler-x d-block d-xl-none"></i>
+    <a href="javascript:void(0);" class="layout-menu-toggle menu-link text-large ms-auto" role="button">
+      <i class="icon-base ti menu-toggle-icon d-none d-xl-block" aria-hidden="true"></i>
+      <span class="visually-hidden d-none d-xl-inline">Ciutkan menu</span>
+      <i class="icon-base ti tabler-x d-block d-xl-none" aria-hidden="true"></i>
+      <span class="visually-hidden d-xl-none">Tutup menu</span>
     </a>
   </div>
 
@@ -52,8 +54,8 @@
         <li class="menu-header small"><span class="menu-header-text">{{ $item['header'] }}</span></li>
       @else
         <li class="menu-item {{ request()->routeIs($item['active']) ? 'active' : '' }}">
-          <a href="{{ route($item['route']) }}" class="menu-link">
-            <i class="menu-icon icon-base ti {{ $item['icon'] }}"></i>
+          <a href="{{ route($item['route']) }}" class="menu-link" @if (request()->routeIs($item['active'])) aria-current="page" @endif>
+            <i class="menu-icon icon-base ti {{ $item['icon'] }}" aria-hidden="true"></i>
             <div>{{ $item['label'] }}</div>
           </a>
         </li>

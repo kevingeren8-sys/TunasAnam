@@ -5,7 +5,7 @@
   --tf-accent-ink: #04342c;
   --tf-accent-soft: #e1f5ee;
   --tf-primary-deep: #3c3489;
-  --tf-primary-soft: #cecbf6;
+  --tf-primary-soft: #d6d3f8; /* labels on the purple hero card: 4.8:1 */
   --tf-bottom-nav-height: 4.75rem;
 }
 
@@ -27,8 +27,8 @@
 }
 
 .btn-round {
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.75rem;
+  height: 2.75rem;
   padding: 0;
   border-radius: 50%;
   display: inline-flex;
@@ -117,7 +117,11 @@
   border-radius: 1.5rem 1.5rem 0 0;
   box-shadow: 0 -0.25rem 1.25rem rgba(44, 43, 74, 0.08);
 }
-.tf-bottom-nav a {
+.tf-bottom-nav a,
+.tf-bottom-nav button {
+  padding: 0;
+  border: 0;
+  background: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -127,7 +131,8 @@
   font-weight: 500;
   text-decoration: none;
 }
-.tf-bottom-nav a .icon-base {
+.tf-bottom-nav a .icon-base,
+.tf-bottom-nav button .icon-base {
   font-size: 1.4rem;
 }
 .tf-bottom-nav a.active {
@@ -190,4 +195,143 @@
 }
 .product-tile:hover {
   border-color: var(--bs-primary-border-subtle);
+}
+.product-tile.in-cart {
+  border-color: var(--tf-accent);
+}
+
+/*
+ * Tables that turn into stacked boxes on narrow screens instead of scrolling sideways.
+ * .tf-stack-xl stacks below 1200px (wide forms), .tf-stack-md below 768px (lists and reports).
+ * Each cell names its column in data-label; .tf-stack-full spans both columns, .tf-stack-corner (xl) sits top right.
+ */
+@media (max-width: 1199.98px) {
+  .tf-stack-xl,
+  .tf-stack-xl > tbody,
+  .tf-stack-xl > tfoot {
+    display: block;
+  }
+  .tf-stack-xl > thead {
+    display: none;
+  }
+  .tf-stack-xl > tbody > tr,
+  .tf-stack-xl > tfoot > tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+    padding: 1rem 1.375rem;
+    border-bottom: 1px solid var(--bs-border-color);
+  }
+  .tf-stack-xl > tbody > tr > td,
+  .tf-stack-xl > tfoot > tr > td {
+    min-width: 0 !important;
+    padding: 0;
+    border: 0;
+    text-align: start !important;
+  }
+  .tf-stack-xl td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.8125rem;
+    color: var(--bs-secondary-color);
+  }
+  .tf-stack-xl .tf-stack-full {
+    grid-column: 1 / -1;
+  }
+  .tf-stack-xl .tf-stack-full[data-label]:not(:has(input, select))::before {
+    display: none;
+  }
+  .tf-stack-xl .tf-stack-corner {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.75rem;
+  }
+}
+
+/* Wide screens: the invoice table keeps its columns, with tighter cell padding so it fits a laptop next to the sidebar. */
+@media (min-width: 1200px) {
+  .tf-stack-xl > :not(caption) > * > * {
+    padding-inline: 0.5rem;
+  }
+  .tf-stack-xl > :not(caption) > * > :first-child {
+    padding-inline-start: 1.375rem;
+  }
+  .tf-stack-xl > :not(caption) > * > :last-child {
+    padding-inline-end: 1.375rem;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .tf-stack-md,
+  .tf-stack-md > tbody,
+  .tf-stack-md > tfoot {
+    display: block;
+  }
+  .tf-stack-md > thead {
+    display: none;
+  }
+  .tf-stack-md > tbody > tr,
+  .tf-stack-md > tfoot > tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+    padding: 1rem 1.375rem;
+    border-bottom: 1px solid var(--bs-border-color);
+  }
+  .tf-stack-md > tbody > tr > td,
+  .tf-stack-md > tfoot > tr > td {
+    min-width: 0 !important;
+    padding: 0;
+    border: 0;
+    text-align: start !important;
+  }
+  .tf-stack-md td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--bs-secondary-color);
+  }
+  .tf-stack-md .tf-stack-full {
+    grid-column: 1 / -1;
+  }
+  .tf-stack-md .tf-stack-full[data-label]::before {
+    display: none;
+  }
+  /* .tf-stack-early cells move to the top of their box (e.g. the total next to the invoice number). */
+  .tf-stack-md > tbody > tr > td:not(.tf-stack-early) {
+    order: 1;
+  }
+}
+
+/* Active sidebar item: solid purple instead of Vuexy's fading gradient (white text there dropped to about 3.6:1). */
+.layout-menu .menu-inner > .menu-item.active > .menu-link:not(.menu-toggle) {
+  background: var(--bs-primary);
+}
+
+/* Touch screens: 16px text in fields, or iPhone Safari zooms the page whenever a field gets focus. */
+@media (pointer: coarse) {
+  .form-control,
+  .form-select,
+  .form-control-sm,
+  .form-select-sm,
+  .input-group-text {
+    font-size: 1rem;
+  }
+}
+
+/* Till on a touch screen: every control at least 44px high, so a finger hits the right one. */
+@media (pointer: coarse) {
+  .tf-till .btn,
+  .tf-till .form-control,
+  .tf-till .form-select {
+    min-height: 2.75rem;
+  }
+  .tf-till .btn-sm {
+    padding-inline: 0.875rem;
+  }
 }

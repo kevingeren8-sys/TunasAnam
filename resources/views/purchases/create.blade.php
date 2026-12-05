@@ -42,7 +42,7 @@
         <div class="card">
           <h5 class="card-header">Barang</h5>
           <div class="table-responsive">
-            <table class="table">
+            <table class="table tf-stack-xl">
               <thead>
                 <tr>
                   <th>Barang</th>

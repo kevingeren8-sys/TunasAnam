@@ -109,4 +109,34 @@ class CheckoutTest extends TestCase
         $this->delete("/pos/cart/{$product->id}");
         $this->assertSame([], session('pos.cart')['items']);
     }
+
+    public function test_product_tile_shows_quantity_already_in_cart(): void
+    {
+        $inCart = Product::factory()->withStock(10)->create(['name' => 'Kampas Rem', 'het' => 25000]);
+        Product::factory()->withStock(10)->create(['name' => 'Busi', 'het' => 15000]);
+
+        $this->actingAs(User::factory()->cashier()->create())
+            ->post('/pos/cart', ['product_id' => $inCart->id, 'quantity' => 3]);
+
+        $this->get('/pos')
+            ->assertOk()
+            ->assertSeeText('3 di keranjang')
+            ->assertSeeTextInOrder(['Kampas Rem', '3 di keranjang'])
+            ->assertDontSeeText('1 di keranjang');
+    }
+
+    public function test_cart_line_shows_stock_left_after_the_sale(): void
+    {
+        $product = Product::factory()->withStock(5)->create(['het' => 10000]);
+
+        $this->actingAs(User::factory()->cashier()->create())
+            ->post('/pos/cart', ['product_id' => $product->id, 'quantity' => 3]);
+        $this->get('/pos')->assertSeeText('Stok 5 · sisa 2 setelah terjual');
+
+        $this->patch("/pos/cart/{$product->id}", ['quantity' => 5]);
+        $this->get('/pos')->assertSeeText('sisa 0 setelah terjual (habis)');
+
+        $this->patch("/pos/cart/{$product->id}", ['quantity' => 7]);
+        $this->get('/pos')->assertSeeText('Stok hanya 5 (kurang 2)');
+    }
 }

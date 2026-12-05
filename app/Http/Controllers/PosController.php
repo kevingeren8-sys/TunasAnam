@@ -43,6 +43,7 @@ class PosController extends Controller
             'categories' => Category::ordered()->get(),
             'rounded' => $cart->isRounded(),
             'lines' => $lines,
+            'inCart' => $lines->mapWithKeys(fn ($line) => [$line->product->id => $line->quantity]),
             'total' => $lines->sum('subtotal'),
         ]);
     }

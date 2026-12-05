@@ -9,6 +9,7 @@ const parts = input => {
     input,
     hidden: root.querySelector('[data-combobox-value]'),
     list: root.querySelector('[data-combobox-list]'),
+    status: root.querySelector('[data-combobox-status]'),
   };
 };
 
@@ -28,30 +29,39 @@ const place = ({ input, list }) => {
 const close = ({ input, list }) => {
   list.classList.remove('show');
   input.setAttribute('aria-expanded', 'false');
+  input.removeAttribute('aria-activedescendant');
 };
 
+// Screen readers follow the highlighted option through aria-activedescendant while focus stays in the input.
 const highlight = (ctx, index) => {
   const s = state.get(ctx.input);
   const items = ctx.list.querySelectorAll('[data-index]');
   if (!items.length) return;
   s.active = (index + items.length) % items.length;
-  items.forEach((item, i) => item.classList.toggle('active', i === s.active));
+  items.forEach((item, i) => {
+    item.classList.toggle('active', i === s.active);
+    item.setAttribute('aria-selected', i === s.active ? 'true' : 'false');
+  });
   items[s.active].scrollIntoView({ block: 'nearest' });
+  ctx.input.setAttribute('aria-activedescendant', items[s.active].id);
 };
 
 const render = (ctx, results) => {
   const s = state.get(ctx.input);
   s.results = results;
   s.active = -1;
+  ctx.input.removeAttribute('aria-activedescendant');
   ctx.list.innerHTML = results.length
     ? results
         .map(
-          (r, i) => `<li><button type="button" class="dropdown-item d-flex flex-column align-items-start" data-index="${i}">
+          (r, i) => `<li role="none"><button type="button" tabindex="-1" role="option" aria-selected="false"
+            id="${ctx.list.id}-${i}" class="dropdown-item d-flex flex-column align-items-start" data-index="${i}">
             <span>${escapeHtml(r.label)}</span>${r.detail ? `<small class="text-body-secondary">${escapeHtml(r.detail)}</small>` : ''}
           </button></li>`
         )
         .join('')
-    : '<li><span class="dropdown-item-text text-body-secondary">Tidak ditemukan</span></li>';
+    : '<li role="none"><span class="dropdown-item-text text-body-secondary">Tidak ditemukan</span></li>';
+  if (ctx.status) ctx.status.textContent = results.length ? `${results.length} hasil` : 'Tidak ditemukan';
   place(ctx);
   ctx.list.classList.add('show');
   ctx.input.setAttribute('aria-expanded', 'true');
@@ -64,8 +74,7 @@ const render = (ctx, results) => {
     event => {
       if (event.target?.closest?.('[data-combobox-list]')) return;
       document.querySelectorAll('[data-combobox-list].show').forEach(list => {
-        list.classList.remove('show');
-        list.closest('[data-combobox]').querySelector('[data-combobox-input]').setAttribute('aria-expanded', 'false');
+        close({ input: list.closest('[data-combobox]').querySelector('[data-combobox-input]'), list });
       });
     },
     true

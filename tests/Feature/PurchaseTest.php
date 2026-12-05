@@ -141,6 +141,22 @@ class PurchaseTest extends TestCase
         $this->assertSame(0, $this->kampas->fresh()->stock);
     }
 
+    public function test_row_error_is_shown_next_to_the_wrong_field(): void
+    {
+        $this->from('/purchases/create')->postPurchase([
+            'items' => [
+                ['product_id' => $this->kampas->id, 'quantity' => 2, 'unit_price' => '10000'],
+                ['product_id' => $this->oli->id, 'quantity' => 0, 'unit_price' => '5000'],
+            ],
+        ])->assertRedirect('/purchases/create');
+
+        $html = $this->get('/purchases/create')->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/name="items\[1\]\[quantity\]" value="0"\s+class="form-control\s+is-invalid\s*"/', $html);
+        $this->assertDoesNotMatchRegularExpression('/name="items\[0\]\[quantity\]"[^>]*is-invalid/', $html);
+        $this->assertStringContainsString('<div class="invalid-feedback">Qty baris 2 minimal 1.</div>', $html);
+    }
+
     public function test_line_price_from_het_and_supplier_discount(): void
     {
         $this->kampas->update(['het' => 100000]);

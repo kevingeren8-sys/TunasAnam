@@ -229,3 +229,6 @@ scope yet. **Do not build roadmap features unless I explicitly ask.**
 ## Roadmap (reference only, not yet in scope)
 1. Barcode scanning
 2. Integration with the supply chain app (product/supplier data)
+3. "Kirim, bayar nanti" button next to Bayar at the till (out-of-town deliveries): one click saves the sale with
+   nothing paid, the whole total becomes the customer's piutang. Decided: registered customers only (never "Umum");
+   admin and cashier may confirm the payment later (Piutang → Terima pembayaran). Postponed on purpose.
